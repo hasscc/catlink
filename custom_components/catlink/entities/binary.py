@@ -18,8 +18,8 @@ class CatlinkBinaryEntity(CatlinkEntity):
     def update(self) -> None:
         """Update the entity."""
         super().update()
-        if hasattr(self._device, self._name):
-            value = getattr(self._device, self._name)
+        if callable(self._option.get("state_value")) or hasattr(self._device, self._name):
+            value = self._attr_state
             self._attr_is_on = (
                 None if value is None and self._option.get("preserve_unknown")
                 else bool(value)

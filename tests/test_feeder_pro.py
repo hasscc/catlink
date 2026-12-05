@@ -399,3 +399,110 @@ async def test_night_mode_readback(controlled_feeder):
         {"deviceId": "feeder-pro-test", "switchFlag": "true", "startTime": "22:00", "endTime": "07:00"},
         "POST", _retry_auth=False, allow_redirects=False,
     )
+
+
+@pytest.fixture
+def notice_response():
+    # Selected live response shape. No real device IDs or personal information.
+    return {"returnCode": 0, "success": True, "data": {"noticeConfigs": [
+        {"noticeItem": "FEEDERPRO_CAT_EAT", "noticeItemName": "Cat has eaten",
+         "noticeSwitch": True, "disabled": False},
+        {"noticeItem": "FEEDERPRO_MOTOR_ERROR", "noticeItemName": "Motor stalled",
+         "noticeSwitch": True, "disabled": True},
+        {"noticeItem": "FUTURE_NOTICE", "noticeItemName": "Future item",
+         "noticeSwitch": False, "disabled": False},
+    ]}}
+
+
+async def test_notification_read_and_permissions(controlled_feeder, notice_response):
+    controlled_feeder.account.request.return_value = notice_response
+    await controlled_feeder.refresh_notice_configs()
+    assert controlled_feeder.notice_state("FEEDERPRO_MOTOR_ERROR") is True
+    assert "notice_FEEDERPRO_MOTOR_ERROR" in controlled_feeder.hass_binary_sensor
+    assert "notice_FEEDERPRO_MOTOR_ERROR" not in controlled_feeder.hass_switch
+    assert "notice_FUTURE_NOTICE" in controlled_feeder.hass_switch
+    sensor = CatlinkBinarySensorEntity("notice_FEEDERPRO_MOTOR_ERROR", controlled_feeder,
+                                      controlled_feeder.hass_binary_sensor["notice_FEEDERPRO_MOTOR_ERROR"])
+    sensor.update()
+    assert sensor.is_on is True
+    assert sensor._attr_extra_state_attributes["disabled"] is True
+    await controlled_feeder.refresh_notice_configs()
+    controlled_feeder.account.request.assert_awaited_once()
+
+
+async def test_disabled_notice_never_written(controlled_feeder, notice_response):
+    from homeassistant.exceptions import HomeAssistantError
+    controlled_feeder.account.request.return_value = notice_response
+    with pytest.raises(HomeAssistantError, match="disabled"):
+        await controlled_feeder.set_notice("FEEDERPRO_MOTOR_ERROR", False)
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/noticeConfig/list", {"deviceId": "feeder-pro-test"},
+        "GET", _retry_auth=False, allow_redirects=False,
+    )
+
+
+async def test_notification_write_and_readback(controlled_feeder, notice_response):
+    from copy import deepcopy
+    changed = deepcopy(notice_response)
+    changed["data"]["noticeConfigs"][0]["noticeSwitch"] = False
+    controlled_feeder.account.request.side_effect = [
+        notice_response, {"returnCode": 0}, changed,
+    ]
+    await controlled_feeder.set_notice("FEEDERPRO_CAT_EAT", False)
+    assert controlled_feeder.notice_state("FEEDERPRO_CAT_EAT") is False
+    assert controlled_feeder.account.request.await_count == 3
+    assert controlled_feeder.account.request.await_args_list[1].args == (
+        "token/device/feederpro/noticeConfig/set",
+        {"deviceId": "feeder-pro-test", "noticeItem": "FEEDERPRO_CAT_EAT", "noticeSwitch": "false"},
+        "POST",
+    )
+    assert controlled_feeder.account.request.await_args_list[1].kwargs["_retry_auth"] is False
+
+
+async def test_notice_failure_invalidates_permissions(controlled_feeder, notice_response):
+    controlled_feeder.account.request.side_effect = [notice_response, {}]
+    await controlled_feeder.refresh_notice_configs()
+    controlled_feeder._notice_refresh_at = 0
+    await controlled_feeder.refresh_notice_configs()
+    assert controlled_feeder.notice_state("FEEDERPRO_CAT_EAT") is None
+    assert not controlled_feeder.notice_writable("FEEDERPRO_CAT_EAT")
+    assert "notice_FEEDERPRO_CAT_EAT" in controlled_feeder.hass_binary_sensor
+    assert "notice_FEEDERPRO_CAT_EAT" not in controlled_feeder.hass_switch
+
+
+@pytest.mark.parametrize("raw", [None, "AUTO_INDUCTION", "UNVERIFIED_CODE"])
+def test_indicator_unknown_not_on(controlled_feeder, raw):
+    controlled_feeder.detail["indicatorLightStatus"] = raw
+    assert controlled_feeder.indicator_light is None
+
+
+async def test_indicator_uses_distinct_codes(controlled_feeder):
+    controlled_feeder.detail["indicatorLightStatus"] = "CLOSE"
+    assert controlled_feeder.indicator_light == "Off"
+
+    async def request(*args, **kwargs):
+        status = args[1]["status"]
+        controlled_feeder.detail["indicatorLightStatus"] = (
+            "SYNTHETIC_ON_CODE" if status == "00" else "CLOSE"
+        )
+        return {"returnCode": 0}
+    controlled_feeder.account.request.side_effect = request
+    await controlled_feeder.set_indicator("On")
+    assert controlled_feeder.indicator_light == "On"
+    await controlled_feeder.set_indicator("Off")
+    assert controlled_feeder.indicator_light == "Off"
+    assert controlled_feeder.account.request.await_args_list[0].args[1]["status"] == "00"
+    assert controlled_feeder.account.request.await_args_list[1].args[1]["status"] == "02"
+    assert all(call.args[0] == "token/device/feederpro/light/indicator/setting"
+               and call.kwargs["_retry_auth"] is False
+               for call in controlled_feeder.account.request.await_args_list)
+
+
+def test_food_intake_is_not_daily_mass(controlled_feeder):
+    controlled_feeder.detail["totalFoodIntake"] = "0.00"
+    controlled_feeder.logs = [{"type": "FOOD_OUT", "event": "Manual feeding",
+                              "firstSection": "1 portions", "petId": "0"}]
+    assert controlled_feeder.reported_food_intake == "0.00"
+    assert "unit" not in controlled_feeder.hass_sensor["reported_food_intake"]
+    assert controlled_feeder.reported_food_intake_attrs()["period_verified"] is False
+    assert controlled_feeder.last_event_type == "FOOD_OUT"

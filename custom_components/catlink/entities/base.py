@@ -75,7 +75,10 @@ class CatlinkEntity(CoordinatorEntity):
 
     def update(self) -> None:
         """Update the entity."""
-        if hasattr(self._device, self._name):
+        getter = self._option.get("state_value")
+        if callable(getter):
+            self._attr_state = getter()
+        elif hasattr(self._device, self._name):
             self._attr_state = getattr(self._device, self._name)
             _LOGGER.debug("CATLINK entity state updated")
         entity_picture = self._option.get("entity_picture")

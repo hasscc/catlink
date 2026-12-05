@@ -10,22 +10,26 @@ from homeassistant.const import UnitOfMass, UnitOfTime
 
 from ..const import CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT
 from .feeder_pro_controls import FeederProControls
+from .feeder_pro_preferences import FeederProPreferences
 from .base import Device
 from .mixins.logs import LogsMixin
 
 
-class FeederProDevice(FeederProControls, LogsMixin, Device):
+class FeederProDevice(FeederProPreferences, FeederProControls, LogsMixin, Device):
     """Feeder Pro status and recent feeding records."""
 
     def __init__(self, dat, coordinator, additional_config=None):
         super().__init__(dat, coordinator, additional_config)
         self._control_lock = asyncio.Lock()
         self._dispense_portions = 1
+        self._init_preferences()
 
     async def async_init(self) -> None:
         """Initialize device details and logs."""
         await super().async_init()
         await self._async_init_logs()
+        if self.standard_model:
+            await self.refresh_notice_configs()
 
     async def update_device_detail(self) -> dict:
         """Read details from the Feeder Pro endpoint."""
@@ -259,6 +263,10 @@ class FeederProDevice(FeederProControls, LogsMixin, Device):
                 "state_attrs": self.weight_attrs,
             },
             "error": {"icon": "mdi:alert-circle"},
+            "reported_food_intake": {"name": "Reported food intake (raw)", "icon": "mdi:food",
+                                     "state_attrs": self.reported_food_intake_attrs},
+            "last_event_type": {"name": "Last feeding event type", "icon": "mdi:history"},
+            "indicator_status_raw": {"name": "Indicator light reported status", "icon": "mdi:led-on"},
             "feeding_mode": {"name": "Feeding mode", "icon": "mdi:food"},
             "battery_status": {"name": "Backup battery status", "icon": "mdi:battery"},
             "reservoir_status": {"name": "Food container status", "icon": "mdi:food-variant"},
@@ -294,15 +302,16 @@ class FeederProDevice(FeederProControls, LogsMixin, Device):
             "child_lock": {"name": "Child lock", "preserve_unknown": True},
             "night_mode": {"name": "Night mode enabled", "preserve_unknown": True},
             "schedules_enabled": {"name": "Schedules enabled", "preserve_unknown": True},
+            **self.notice_sensors(),
         }
 
     @property
     def hass_select(self) -> dict:
-        return self.control_selects()
+        return {**self.control_selects(), **self.preference_selects()}
 
     @property
     def hass_switch(self) -> dict:
-        return self.control_switches()
+        return {**self.control_switches(), **self.notice_switches()}
 
     @property
     def hass_button(self) -> dict:
