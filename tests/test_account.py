@@ -810,3 +810,18 @@ def test_account_close_detaches_session(account):
     """Do not close Home Assistant's shared connector."""
     account.close()
     account.http.detach.assert_called_once_with()
+
+
+async def test_explicit_no_retry_write(account):
+    """An ambiguous control request is never replayed when retries are disabled."""
+    response = MagicMock()
+    response.json = AsyncMock(return_value={"returnCode": 1002})
+    account.http.request = AsyncMock(return_value=response)
+    with patch.object(account, "async_login", new_callable=AsyncMock) as login:
+        assert await account.request(
+            "token/device/feederpro/v2/foodOut",
+            {"deviceId": "test", "foodOutNum": 1}, "POST", _retry_auth=False
+        ) == {"returnCode": 1002}
+        login.assert_not_awaited()
+    account.http.request.assert_awaited_once()
+    assert "_retry_auth" not in account.http.request.call_args.kwargs

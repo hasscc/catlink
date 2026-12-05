@@ -99,6 +99,7 @@ class Account:
     async def request(self, api, pms=None, method="GET", **kwargs) -> dict:
         """Request the api."""
         retried = kwargs.pop("_retried", False)
+        retry_auth = kwargs.pop("_retry_auth", True)
         # Never mutate the caller's parameters or reuse an old signature.
         original_method = method.upper()
         original_params = dict(pms or {})
@@ -144,7 +145,7 @@ class Account:
 
             # Retry a rejected session once with fresh credentials and signature.
             # A login request must never recursively trigger another login.
-            if code == 1002 and not retried and not api.startswith("login/"):
+            if code == 1002 and retry_auth and not retried and not api.startswith("login/"):
                 _LOGGER.info("CATLINK session expired; attempting re-login")
                 if await self.async_login():
                     return await self.request(

@@ -1,0 +1,19 @@
+# Fresh 2 Standard release acceptance criteria
+
+Target: CL-FD-01 / Standard_Edition, FEEDER_PRO, firmware V01.39. Do not treat synthetic tests as hardware validation.
+
+## Required functionality
+
+- Correct mass units: verify raw bowl value against simultaneous app gram reading and account unit preference; native numeric gram sensors, metric/imperial display; explicitly labelled history amounts; cat weight kg, timestamps correct in HA.
+- Feeding: smart/scheduled mode, weight-per-serving calibration, smart refill portions, maximum daily servings, scheduled-mode bowl limit, native schedule list and enable/disable, manual dispensing with verified portion limits. Read back changes; preserve other parameters and schedules, never replay commands.
+- Monitoring: bowl weight/status, categorical reservoir status, total eaten today, latest meal mass/time/duration, daily records, battery sufficient/low and power status, desiccant days and last replacement date, connected status, genuine errors vs unavailable.
+- Settings: indicator light, night mode and times, child lock; verified desiccant reset and scale tare only as deliberate actions; device notification events for meal, low food, bowl misplaced, no dispense, motor stall, firmware update; timezone and pet association only where verified.
+- Permissions: test shared-account read and allowed writes; surface denied commands, no fabricated success. No destructive unbind, factory reset, delete history or forced firmware update controls.
+- Preserve all existing unique IDs and entity registry assignments, working email and legacy phone auth, remove wrong-domain warnings and unnecessary raw personal data logging. Keep prior version installable.
+- Tests: current HA/Python compatibility, old devices, both unit systems, missing fields, explicit error responses, failure and timeout, no replay, readback mismatch, polling, restart and reload. Test actual CL-FD-01 and compare app readings before publishing.
+
+## Evidence still required
+
+The app confirms functionality, not cloud request/response field shapes or write permissions. Read the actual device detail, account unit preference, consumables, schedule and feeding-history responses with redacted, allowlisted diagnostics. Compare simultaneous measurements. Resolve account vs device time zone. A raw weight of 0.56 and later app value of 16 g are consistent with ounces but are not simultaneous. Do not silently multiply unlabelled readings. Do not infer battery percentage or reservoir mass from categorical states.
+
+Reference: https://github.com/myluzh/catlink-client-py/blob/main/docs/api.md and upstream PR #77. Inspect documented endpoint methods, enum values, units and response structures; no guessing.

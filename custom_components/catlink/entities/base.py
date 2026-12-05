@@ -14,6 +14,8 @@ from ..devices.base import Device
 class CatlinkEntity(CoordinatorEntity):
     """CatlinkEntity."""
 
+    _entity_id_format = f"{DOMAIN}.{{}}"
+
     def __init__(self, name, device: Device, option=None) -> None:
         """Initialize the entity."""
         self.coordinator = device.coordinator
@@ -28,7 +30,7 @@ class CatlinkEntity(CoordinatorEntity):
         self._attr_unique_id = f"{self._attr_device_id}-{name}"
         mac = device.mac[-4:] if device.mac else device.id
         object_id = f"{device.type}_{mac}_{name}"
-        self.entity_id = f"{DOMAIN}.{slugify(object_id)}"
+        self.entity_id = self._entity_id_format.format(slugify(object_id))
         self._attr_icon = self._option.get("icon")
         self._attr_device_class = self._option.get("class")
         self._attr_native_unit_of_measurement = self._option.get("unit")
@@ -68,9 +70,7 @@ class CatlinkEntity(CoordinatorEntity):
         """Update the entity."""
         if hasattr(self._device, self._name):
             self._attr_state = getattr(self._device, self._name)
-            _LOGGER.debug(
-                "Entity update: %s", [self.entity_id, self._name, self._attr_state]
-            )
+            _LOGGER.debug("CATLINK entity state updated")
         entity_picture = self._option.get("entity_picture")
         if callable(entity_picture):
             self._attr_entity_picture = entity_picture()

@@ -1,6 +1,7 @@
 """Read-only support for Feeder Pro devices."""
 
 from math import isfinite
+import re
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
@@ -85,12 +86,28 @@ class FeederProDevice(LogsMixin, Device):
             or self.data.get("currentErrorMessage")
         )
 
+    @staticmethod
+    def _format_log_section(value, metric: bool) -> str:
+        """Convert explicitly labelled masses, never infer an unlabeled unit."""
+        text = str(value)
+        if not metric:
+            return text
+
+        def to_grams(match):
+            grams = float(match.group(1)) * 28.349523125
+            return f"{grams:.1f}".rstrip("0").rstrip(".") + " g"
+
+        return re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)\s*oz\b", to_grams, text, flags=re.IGNORECASE)
+
     @property
     def last_log(self) -> str | None:
         """Format the latest feeding record without missing-field placeholders."""
         log = self._last_log
+        units = self.account.hass.config.units
+        metric = getattr(units, "is_metric", True) is not False
         return " ".join(
-            str(log[key])
+            self._format_log_section(log[key], metric)
+            if key in ("firstSection", "secondSection") else str(log[key])
             for key in ("time", "event", "firstSection", "secondSection")
             if log.get(key) is not None and log[key] != ""
         ) or None
@@ -121,6 +138,7 @@ class FeederProDevice(LogsMixin, Device):
             },
             "error": {"icon": "mdi:alert-circle"},
             "last_log": {
+                "name": "Last feeding event",
                 "icon": "mdi:message",
                 "state_attrs": self.last_log_attrs,
             },

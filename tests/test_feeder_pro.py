@@ -176,3 +176,25 @@ async def test_initialization_starts_read_only_polling(feeder_pro):
     feeder_pro.account.request.assert_awaited_once_with(
         "token/device/feederpro/detail", {"deviceId": "feeder-pro-test"}
     )
+
+
+@pytest.mark.parametrize(("metric", "expected"), [
+    (True, "20:03 Cat ate 44s 2 g"),
+    (False, "20:03 Cat ate 44s 0.07oz"),
+])
+def test_log_respects_mass_unit_preference(feeder_pro, metric, expected):
+    """Only convert explicitly labelled masses; preserve raw attributes."""
+    feeder_pro.account.hass.config.units.is_metric = metric
+    record = {"time": "20:03", "event": "Cat ate", "firstSection": "44s", "secondSection": "0.07oz"}
+    feeder_pro.logs = [record]
+    assert feeder_pro.last_log == expected
+    assert feeder_pro.last_log_attrs()["logs"] == [record]
+
+
+def test_feeder_entity_ids_use_platform_domain(feeder_pro):
+    """HA's enforced platform prefix must not change existing unique IDs."""
+    sensor = CatlinkSensorEntity("weight", feeder_pro, feeder_pro.hass_sensor["weight"])
+    binary = CatlinkBinarySensorEntity("online", feeder_pro, feeder_pro.hass_binary_sensor["online"])
+    assert sensor.entity_id.startswith("sensor.feeder_pro_")
+    assert binary.entity_id.startswith("binary_sensor.feeder_pro_")
+    assert sensor.unique_id == "FEEDER_PRO_00:00:00:00:00:01-weight"
