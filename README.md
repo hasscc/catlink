@@ -1,4 +1,14 @@
-> **Development beta — not a production release.** This branch combines upstream PRs [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected fixes from [#77](https://github.com/hasscc/catlink/pull/77). Installation is pending combined regression tests and HACS packaging review. Feeder Pro support is read-only; exact Fresh 2 Luxury compatibility requires live validation. Never include account credentials or raw API responses in issue reports.
+> **Experimental beta 2.1.1-beta.1 — not a production release.** This fork combines upstream PRs [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected fixes from [#77](https://github.com/hasscc/catlink/pull/77). The combined implementation passed 300 automated tests in [CI](https://github.com/ArrowSK/catlink/actions/runs/47517642490). Live hardware compatibility is not yet confirmed. FEEDER_PRO support is read-only.
+
+## Install this beta (after publication)
+
+1. Back up Home Assistant. If the upstream CatLink package is already installed, do not install both packages simultaneously; they use the same integration domain. Preserve existing config entries and entity registry.
+2. In HACS, add `https://github.com/ArrowSK/catlink` as a custom Integration repository. Enable pre-releases and select `v2.1.1-beta.1` explicitly. Do not select the unchanged main branch or use the upstream installation commands below.
+3. Restart Home Assistant and add CatLink under Settings → Devices & services. Enter the CATLINK email address or international phone number and password in Home Assistant only. Prefer a separate account with shared device access because app sessions may be invalidated.
+4. Check device discovery and compare read-only feeder readings with the CATLINK app. Keep the native feeding schedule active. Do not rely on this beta for feeding control.
+5. Report only redacted device model/type, symptoms and errors. Never share credentials, tokens, device IDs or raw API responses.
+
+To roll back, reinstall the original HACS package and restart. Restore the backup if configuration migration is required. Do not remove an existing config entry solely to change package versions.
 
 <div align="center">
   <h2>CATLINK v2 Integration for Home Assistant</h2>
