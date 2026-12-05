@@ -742,3 +742,66 @@ class TestAccountRequestErrors:
         result = await account.request("token/device/list")
 
         assert result == {}
+
+
+@pytest.mark.parametrize("identifier, endpoint, expected", [
+    ("test@example.invalid", "login/email", {"email": "test@example.invalid"}),
+    ("13812345678", "login/password", {"internationalCode": "86", "mobile": "13812345678"}),
+])
+async def test_login_selects_endpoint(account, identifier, endpoint, expected):
+    """Email login does not alter the legacy phone request."""
+    account._config[CONF_PHONE] = identifier
+    with (
+        patch.object(account, "request", new_callable=AsyncMock) as request,
+        patch.object(account, "async_check_auth", new_callable=AsyncMock),
+    ):
+        request.return_value = {"returnCode": 0, "data": {"token": "test-token"}}
+        assert await account.async_login()
+        api, params, method = request.call_args.args
+        assert api == endpoint
+        assert method == "POST"
+        assert {k: v for k, v in params.items() if k not in ("platform", "password")} == expected
+
+
+async def test_login_failure_does_not_log_credentials(account, caplog):
+    """Failed auth must not log account identifiers, passwords, or responses."""
+    account._config[CONF_PHONE] = "private-test@example.invalid"
+    account._config[CONF_PASSWORD] = "private-test-password"
+    response = MagicMock()
+    response.json = AsyncMock(return_value={
+        "returnCode": 1002, "data": {"secret": "private-response-value"}
+    })
+    account.http.request = AsyncMock(return_value=response)
+    with caplog.at_level("DEBUG"):
+        assert not await account.async_login()
+    assert account.http.request.await_count == 1
+    for secret in ("private-test@example.invalid", "private-test-password", "private-response-value"):
+        assert secret not in caplog.text
+
+
+async def test_retry_resigns_parameters_and_preserves_post_get(account):
+    """Explicit session expiry uses a fresh token/signature and request method."""
+    expired = MagicMock()
+    expired.json = AsyncMock(return_value={"returnCode": 1002})
+    success = MagicMock()
+    success.json = AsyncMock(return_value={"returnCode": 0})
+    account.http.request = AsyncMock(side_effect=[expired, success])
+
+    async def refresh():
+        account._config[CONF_TOKEN] = "fresh-token"
+        return True
+
+    params = {"type": "NONE"}
+    with patch.object(account, "async_login", side_effect=refresh):
+        assert await account.request("token/device/list", params, "POST_GET") == {
+            "returnCode": 0
+        }
+    assert params == {"type": "NONE"}
+    calls = account.http.request.await_args_list
+    assert len(calls) == 2
+    for call_args, token in zip(calls, ("existing-token", "fresh-token"), strict=True):
+        assert call_args.args[0] == "POST"
+        signed = dict(call_args.kwargs["params"])
+        sign = signed.pop("sign")
+        assert signed["token"] == token
+        assert sign == account.params_sign(signed)

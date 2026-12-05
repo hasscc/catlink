@@ -10,15 +10,15 @@
     },
     "step": {
       "user": {
-        "description": "You must use a different account than the one on the mobile app. Use the share feature in the app to create a dedicated account for Home Assistant, because only one instance can be logged in per account at a time. Enter your full phone number with country code (e.g. +447911123456).",
+        "description": "You must use a different account than the one on the mobile app. Use the share feature in the app to create a dedicated account for Home Assistant, because only one instance can be logged in per account at a time. Enter your email address or full phone number with country code (e.g. +447911123456).",
         "data": {
-          "phone": "Phone number",
+          "phone": "Email address or phone number",
           "password": "Password"
         },
         "title": "Connect to CatLink"
       },
       "discovery": {
-        "description": "Found {total_count} device(s): {supported_count} fully supported, {unsupported_count} with limited support. Select which devices to add. Supported devices are pre-selected for quick setup.",
+        "description": "Found {total_count} device(s): {supported_count} with dedicated support, {unsupported_count} with limited support. Select which devices to add. Supported devices are pre-selected for quick setup.",
         "data": {
           "device_ids": "Discovered Devices",
           "update_interval": "Refresh interval"

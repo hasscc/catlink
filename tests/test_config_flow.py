@@ -438,3 +438,43 @@ async def test_options_discovery_failure_preserves_selection(
     )
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"] == options
+
+
+async def test_email_setup_preserves_identifier(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """The existing account field accepts email and displays it without a plus."""
+    email = "test@example.invalid"
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"phone": email, "password": "testpass"}
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["title"] == email
+    assert result["data"][CONF_PHONE] == email
+    assert result["data"][CONF_PHONE_IAC] == ""
+
+
+async def test_email_discovery_title(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """Email account remains correctly named after device selection."""
+    email = "test@example.invalid"
+    mock_account.return_value.uid = "-" + email
+    mock_account.return_value.get_devices = AsyncMock(return_value=[
+        {"id": "test-feeder", "deviceName": "Feeder", "deviceType": "FEEDER_PRO"}
+    ])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"phone": email, "password": "testpass"}
+    )
+    assert result["step_id"] == "discovery"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DEVICE_IDS: ["test-feeder"], CONF_UPDATE_INTERVAL: 60}
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["title"] == email

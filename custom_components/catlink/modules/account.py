@@ -95,7 +95,12 @@ class Account:
     async def request(self, api, pms=None, method="GET", **kwargs) -> dict:
         """Request the api."""
         retried = kwargs.pop("_retried", False)
-        method = method.upper()
+        # Never mutate the caller's parameters or reuse an old signature.
+        original_method = method.upper()
+        original_params = dict(pms or {})
+        for key in ("sign", "noncestr", CONF_TOKEN):
+            original_params.pop(key, None)
+        method = original_method
         url = self.api_url(api)
         kws = {
             "timeout": 60,
@@ -108,8 +113,7 @@ class Account:
             },
         }
         kws.update(kwargs)
-        if pms is None:
-            pms = {}
+        pms = original_params.copy()
         pms["noncestr"] = int(time.time() * 1000)
         if self.token:
             pms[CONF_TOKEN] = self.token
@@ -125,39 +129,52 @@ class Account:
             req = await self.http.request(method, url, **kws)
             result = await req.json() or {}
             if not isinstance(result, dict):
-                _LOGGER.warning("Invalid API response for %s", api)
+                _LOGGER.warning("Invalid CATLINK API response")
                 return {}
-            _LOGGER.debug("API response %s %s: %s", method, api, result)
-            
-            # Handle token expiration (1002: Illegal token)
-            if result.get("returnCode") == 1002 and not retried:
-                _LOGGER.info("Token expired (1002), attempting re-login for %s", self.phone)
+            code = result.get("returnCode")
+            _LOGGER.debug(
+                "CATLINK API response: %s (code %s)",
+                method,
+                code if isinstance(code, int) else "unknown",
+            )
+
+            # Retry a rejected session once with fresh credentials and signature.
+            # A login request must never recursively trigger another login.
+            if code == 1002 and not retried and not api.startswith("login/"):
+                _LOGGER.info("CATLINK session expired; attempting re-login")
                 if await self.async_login():
-                    kwargs["_retried"] = True
-                    return await self.request(api, pms, method, **kwargs)
-            
+                    return await self.request(
+                        api, original_params, original_method, _retried=True, **kwargs
+                    )
+
             return result
         except (ClientConnectorError, TimeoutError) as exc:  # noqa: UP041
-            _LOGGER.error("Request api failed: %s", [method, url, pms, exc])
+            _LOGGER.error("CATLINK API request failed (%s)", type(exc).__name__)
         return {}
 
     async def async_login(self) -> bool:
         """Login the account."""
         pms = {
             "platform": "ANDROID",
-            "internationalCode": self._config.get(CONF_PHONE_IAC),
-            "mobile": str(self.phone),
             "password": self.password,
         }
+        is_email = "@" in str(self.phone)
+        if is_email:
+            pms["email"] = str(self.phone)
+        else:
+            pms["internationalCode"] = self._config.get(CONF_PHONE_IAC)
+            pms["mobile"] = str(self.phone)
         self._config.update(
             {
                 CONF_TOKEN: None,
             }
         )
-        rsp = await self.request("login/password", pms, "POST")
-        tok = rsp.get("data", {}).get("token")
-        if not tok:
-            _LOGGER.error("Login %s failed: %s", self.phone, [rsp, pms])
+        endpoint = "login/email" if is_email else "login/password"
+        rsp = await self.request(endpoint, pms, "POST")
+        data = rsp.get("data")
+        tok = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(tok, str) or not tok or rsp.get("returnCode", 0) != 0:
+            _LOGGER.error("CATLINK authentication failed")
             return False
         self._config.update(
             {
@@ -282,7 +299,7 @@ class Account:
                 rsp = await self.request(api, params)
         cats = rsp.get("data", {}).get("cats") or []
         if not cats:
-            _LOGGER.warning("Got cats for %s failed: %s", self.phone, rsp)
+            _LOGGER.warning("CATLINK returned no cat records")
         return cats
 
     async def get_cat_summary_simple(

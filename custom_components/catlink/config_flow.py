@@ -89,7 +89,10 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
             phone_raw = user_input[CONF_PHONE].strip()
             password = user_input[CONF_PASSWORD]
 
-            phone_iac, phone_number = parse_phone_number(phone_raw)
+            if "@" in phone_raw:
+                phone_iac, phone_number = "", phone_raw
+            else:
+                phone_iac, phone_number = parse_phone_number(phone_raw)
             region = await discover_region(self.hass, phone_iac, phone_number, password)
             if region is None:
                 errors["base"] = ERROR_INVALID_AUTH
@@ -119,7 +122,7 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     if not devices:
                         return self.async_create_entry(
-                            title=f"+{phone_iac}{phone_number}",
+                            title=phone_number if "@" in phone_number else f"+{phone_iac}{phone_number}",
                             data=self._config,
                             options={CONF_DEVICE_IDS: [], CONF_UPDATE_INTERVAL: 60},
                         )
@@ -145,7 +148,7 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if reauth_entry:
             piac = reauth_entry.data.get(CONF_PHONE_IAC, "")
             pnum = reauth_entry.data.get(CONF_PHONE, "")
-            default_phone = f"+{piac}{pnum}" if piac and pnum else ""
+            default_phone = pnum if "@" in pnum else (f"+{piac}{pnum}" if piac and pnum else "")
 
         schema = vol.Schema(
             {
@@ -171,7 +174,11 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title=f"+{self._config[CONF_PHONE_IAC]}{self._config[CONF_PHONE]}",
+                title=(
+                    self._config[CONF_PHONE]
+                    if "@" in self._config[CONF_PHONE]
+                    else f"+{self._config[CONF_PHONE_IAC]}{self._config[CONF_PHONE]}"
+                ),
                 data=self._config,
                 options={
                     CONF_DEVICE_IDS: selected_ids,

@@ -221,7 +221,7 @@ controls and mode changes are not exposed for this model.
 
 > ! Recommend sharing devices to another account, because you can keep only one login session, which means that you'll have to re-login to CATLINK each time your HA instance pulls the data.
 
-Just use ConfigFlow. Enter your phonenumber (eg. +493034994004) and password. <br>
+Use the configuration flow with your CATLINK email address or full phone number (e.g. +493034994004) and password. <br>
 That's it. <br>
 It will automatically discover your Region, Cats & Devices.
 
