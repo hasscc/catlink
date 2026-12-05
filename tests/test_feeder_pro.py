@@ -107,7 +107,7 @@ def test_weight_values(feeder_pro, value, expected):
         ({}, {"online": True}, True),
         ({"online": None}, {"onlineStatus": "ONLINE"}, True),
         ({"onlineStatus": "OFFLINE"}, {"online": True}, False),
-        ({}, {}, False),
+        ({}, {}, None),
     ],
 )
 def test_online_status(feeder_pro, detail, listed, expected):
@@ -198,3 +198,65 @@ def test_feeder_entity_ids_use_platform_domain(feeder_pro):
     assert sensor.entity_id.startswith("sensor.feeder_pro_")
     assert binary.entity_id.startswith("binary_sensor.feeder_pro_")
     assert sensor.unique_id == "FEEDER_PRO_00:00:00:00:00:01-weight"
+
+
+def test_audited_detail_monitoring(feeder_pro):
+    """Model the observed field types with synthetic non-identifying values."""
+    feeder_pro.detail = {
+        "keyLockStatus": False,
+        "nightModeFlag": False,
+        "allTimingToggle": True,
+        "desiccantCountdown": 29,
+        "autoFillNum": 1,
+        "maxFoodOutNumber": 15,
+        "weightOfUnit": 10,
+        "foodLimitInTimingModel": 100,
+        "timingFoodOutNum": 3,
+        "batteryStatus": 2,
+        "currentModel": 0,
+        "currentErrorType": "NONE",
+        "deviceErrorList": [],
+        "timings": [{"hour": "08", "min": "00", "num": 1,
+                     "weekInfo": "synthetic", "id": "ignored"}],
+    }
+    assert feeder_pro.child_lock is False
+    assert feeder_pro.night_mode is False
+    assert feeder_pro.schedules_enabled is True
+    assert feeder_pro.desiccant_days_remaining == 29
+    assert feeder_pro.smart_refill_setting == 1
+    assert feeder_pro.maximum_daily_setting == 15
+    assert feeder_pro.serving_calibration == 10
+    assert feeder_pro.scheduled_dispensing_limit == 100
+    assert feeder_pro.scheduled_servings_setting == 3
+    assert feeder_pro.error == "No error reported"
+    assert feeder_pro.state_attrs()["battery_status_code"] == 2
+    assert feeder_pro.state_attrs()["feeding_mode_code"] == 0
+    assert feeder_pro.schedule_attrs()["timings"] == [
+        {"hour": "08", "min": "00", "num": 1, "weekInfo": "synthetic"}
+    ]
+
+
+def test_audited_detail_missing_fields(feeder_pro):
+    feeder_pro.detail = {"keyLockStatus": "false", "desiccantCountdown": True}
+    assert feeder_pro.child_lock is None
+    assert feeder_pro.night_mode is None
+    assert feeder_pro.schedules_enabled is None
+    assert feeder_pro.desiccant_days_remaining is None
+    assert feeder_pro.serving_calibration is None
+    assert feeder_pro.error is None
+    assert feeder_pro.schedule_attrs()["timings"] is None
+    sensor = CatlinkBinarySensorEntity("child_lock", feeder_pro, feeder_pro.hass_binary_sensor["child_lock"])
+    sensor.update()
+    assert sensor.is_on is None
+    assert sensor.state is None
+    feeder_pro.detail["keyLockStatus"] = False
+    sensor.update()
+    assert sensor.is_on is False
+    assert sensor.state == "off"
+
+
+def test_audited_detail_conflicting_error(feeder_pro):
+    feeder_pro.detail = {"currentErrorType": "NONE", "deviceErrorList": ["UNKNOWN"]}
+    assert feeder_pro.error is None
+    feeder_pro.detail = {"currentErrorType": "MOTOR_ERROR"}
+    assert feeder_pro.error == "MOTOR_ERROR"

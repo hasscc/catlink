@@ -5,7 +5,7 @@ import re
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.const import UnitOfMass
+from homeassistant.const import UnitOfMass, UnitOfTime
 
 from .base import Device
 from .mixins.logs import LogsMixin
@@ -66,7 +66,7 @@ class FeederProDevice(LogsMixin, Device):
         return weight if isfinite(weight) else None
 
     @property
-    def online(self) -> bool:
+    def online(self) -> bool | None:
         """Return connectivity, accepting both list and detail formats."""
         for source in (self.detail, self.data):
             for key in ("online", "onlineStatus"):
@@ -75,16 +75,94 @@ class FeederProDevice(LogsMixin, Device):
                     return value
                 if value in ("ONLINE", "OFFLINE"):
                     return value == "ONLINE"
-        return False
+        return None
 
     @property
     def error(self) -> str | None:
         """Return the current device error message."""
-        return (
+        message = (
             self.detail.get("currentErrorMessage")
             or self.detail.get("error")
             or self.data.get("currentErrorMessage")
         )
+        if message:
+            return message
+        errors = self.detail.get("deviceErrorList")
+        code = self.detail.get("currentErrorType")
+        if code == "NONE" and errors == []:
+            return "No error reported"
+        if isinstance(code, str) and code and code != "NONE":
+            return code
+        return None
+
+    def _detail_bool(self, key: str) -> bool | None:
+        """Accept only explicitly reported booleans."""
+        value = self.detail.get(key)
+        return value if isinstance(value, bool) else None
+
+    def _detail_int(self, key: str) -> int | None:
+        """Preserve zero; do not coerce missing values, strings or booleans."""
+        value = self.detail.get(key)
+        return value if type(value) is int and value >= 0 else None
+
+    @property
+    def child_lock(self) -> bool | None:
+        """Reported key lock status."""
+        return self._detail_bool("keyLockStatus")
+
+    @property
+    def night_mode(self) -> bool | None:
+        """Reported night mode flag, not the current active interval."""
+        return self._detail_bool("nightModeFlag")
+
+    @property
+    def schedules_enabled(self) -> bool | None:
+        """Reported global timing switch; not proof scheduled mode is active."""
+        return self._detail_bool("allTimingToggle")
+
+    @property
+    def desiccant_days_remaining(self) -> int | None:
+        """Reported desiccant countdown in days."""
+        return self._detail_int("desiccantCountdown")
+
+    @property
+    def smart_refill_setting(self) -> int | None:
+        """Reported automatic refill setting, before write/unit validation."""
+        return self._detail_int("autoFillNum")
+
+    @property
+    def maximum_daily_setting(self) -> int | None:
+        """Reported maximum food-out setting, before write/unit validation."""
+        return self._detail_int("maxFoodOutNumber")
+
+    @property
+    def serving_calibration(self) -> int | None:
+        """Reported weight-of-unit setting, before source unit validation."""
+        return self._detail_int("weightOfUnit")
+
+    @property
+    def scheduled_dispensing_limit(self) -> int | None:
+        """Reported scheduled-mode food limit, before source unit validation."""
+        return self._detail_int("foodLimitInTimingModel")
+
+    @property
+    def scheduled_servings_setting(self) -> int | None:
+        """Reported scheduled food-out quantity."""
+        return self._detail_int("timingFoodOutNum")
+
+    def schedule_attrs(self) -> dict:
+        """Expose the detail endpoint's timing summary without identifiers."""
+        timings = self.detail.get("timings")
+        if not isinstance(timings, list):
+            return {"timings": None}
+        return {
+            "timings": [
+                {key: item[key] for key in ("hour", "min", "num", "weekInfo")
+                 if key in item}
+                for item in timings if isinstance(item, dict)
+            ],
+            "enabled": self.schedules_enabled,
+        }
 
     @staticmethod
     def _format_log_section(value, metric: bool) -> str:
@@ -119,6 +197,10 @@ class FeederProDevice(LogsMixin, Device):
             "power_supply_status": self.detail.get("powerSupplyStatus"),
             "key_lock_status": self.detail.get("keyLockStatus"),
             "current_error_type": self.detail.get("currentErrorType"),
+            "battery_status_code": self.detail.get("batteryStatus"),
+            "feeding_mode_code": self.detail.get("currentModel"),
+            "indicator_light_status": self.detail.get("indicatorLightStatus"),
+            "power_model": self.detail.get("feederproPowerModel"),
         }
 
     @property
@@ -137,6 +219,19 @@ class FeederProDevice(LogsMixin, Device):
                 "state_class": SensorStateClass.MEASUREMENT,
             },
             "error": {"icon": "mdi:alert-circle"},
+            "desiccant_days_remaining": {
+                "name": "Desiccant days remaining",
+                "icon": "mdi:calendar-clock",
+                "unit": UnitOfTime.DAYS,
+            },
+            "smart_refill_setting": {"name": "Smart refill setting"},
+            "maximum_daily_setting": {"name": "Maximum daily feeding setting"},
+            "serving_calibration": {"name": "Serving calibration"},
+            "scheduled_dispensing_limit": {"name": "Scheduled dispensing limit"},
+            "scheduled_servings_setting": {
+                "name": "Scheduled feeding setting",
+                "state_attrs": self.schedule_attrs,
+            },
             "last_log": {
                 "name": "Last feeding event",
                 "icon": "mdi:message",
@@ -147,7 +242,15 @@ class FeederProDevice(LogsMixin, Device):
     @property
     def hass_binary_sensor(self) -> dict:
         """Return the connectivity sensor."""
-        return {"online": {"class": BinarySensorDeviceClass.CONNECTIVITY}}
+        return {
+            "online": {
+                "class": BinarySensorDeviceClass.CONNECTIVITY,
+                "preserve_unknown": True,
+            },
+            "child_lock": {"name": "Child lock", "preserve_unknown": True},
+            "night_mode": {"name": "Night mode enabled", "preserve_unknown": True},
+            "schedules_enabled": {"name": "Schedules enabled", "preserve_unknown": True},
+        }
 
     @property
     def hass_select(self) -> dict:

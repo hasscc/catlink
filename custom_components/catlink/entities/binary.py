@@ -19,13 +19,19 @@ class CatlinkBinaryEntity(CatlinkEntity):
         """Update the entity."""
         super().update()
         if hasattr(self._device, self._name):
-            self._attr_is_on = bool(getattr(self._device, self._name))
+            value = getattr(self._device, self._name)
+            self._attr_is_on = (
+                None if value is None and self._option.get("preserve_unknown")
+                else bool(value)
+            )
         else:
             self._attr_is_on = False
 
     @property
-    def state(self) -> str:
-        """Return the state of the entity."""
+    def state(self) -> str | None:
+        """Return the state without treating missing telemetry as off."""
+        if self._attr_is_on is None:
+            return None
         return STATE_ON if self._attr_is_on else STATE_OFF
 
 
