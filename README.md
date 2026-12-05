@@ -1,16 +1,18 @@
-> **ArrowSK development version 2.2.0-beta.2.** Fresh 2 Standard (CL-FD-01) monitoring has been verified on firmware V01.39 with the previous beta. This version adds **opt-in experimental controls**, based on recovered app request contracts. They have not yet been validated on hardware. All 324 automated tests passed on the code revision before release metadata updates. Prior upstream contributions [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected changes from [#77](https://github.com/hasscc/catlink/pull/77) are retained.
+> **ArrowSK CATLINK v2.2.0.** Email login, discovery, bowl weight and the main feeding controls were reported working on Fresh 2 Standard (CL-FD-01, V01.39) during supervised testing of the previous beta. This release adds opt-in indicator and notification controls based on recovered app contracts; their physical behavior has not yet been validated. Maintenance and advanced controls remain opt-in. This is not a claim of full hardware support.
 
-## Install / update this fork
+## Installation and update
 
 1. Back up Home Assistant. The upstream and fork packages share the `catlink` domain; do not install both simultaneously. Preserve existing config entries and entity registry.
-2. In HACS, use `https://github.com/ArrowSK/catlink` as a custom Integration repository. Enable pre-releases and select `v2.2.0-beta.2` when published.
-3. Restart Home Assistant. Existing accounts do not require reconfiguration. Preserve the verified source-unit setting; HA controls the display unit separately. For new accounts, use email or full international phone number and password only in Home Assistant. Prefer a separate account with shared device access.
-4. To test controls, open Settings → Devices & services → CatLink → Configure and enable **Experimental Fresh 2 device controls**. This option defaults to off. No command runs on setup. The controls are limited to Standard_Edition FEEDER_PRO devices. See [experimental controls](docs/fresh2-controls.md).
-5. Start with reversible child-lock changes, then one supervised manual serving if appropriate. Compare app and HA readback. Do not retry an ambiguous command or set up automatic feeding until validated. Verify native schedules are preserved. Avoid calibration, scale zero and desiccant reset unless performing actual maintenance.
+2. In HACS, use `https://github.com/ArrowSK/catlink` as a custom Integration repository. Select `v2.2.0`.
+3. Restart Home Assistant. Existing accounts do not require reconfiguration. Preserve the verified source-unit setting; HA controls display units separately. For new accounts, enter an email address or full international phone number and password only in Home Assistant. Prefer a separate account with shared device access.
+4. To use controls, open Settings → Devices & services → CatLink → Configure and enable **Experimental Fresh 2 device controls**. This option defaults to off and is limited to Standard_Edition FEEDER_PRO devices. Existing opt-in settings are preserved. No command runs on setup. See [Fresh 2 controls](docs/fresh2-controls.md).
+5. New in this release: indicator On/Off select and raw status; live notification preferences with switches only for writable items. The indicator on response code is not yet documented. A supervised Off → On transition can establish its raw code during the current session. If the code is unknown after a restart, the select reports unknown instead of guessing. Confirm physical illumination and the app state. Disabled notification items remain read-only. Reported food intake is raw, without a verified mass unit or aggregation period; FOOD_OUT events do not prove ingestion.
 
-Rollback: disable experimental controls or reinstall `v2.2.0-beta.1` and restart. Do not remove the config entry. Software rollback does not undo commands already executed on the feeder; check and restore any changed device settings in the official app.
+Rollback: disable controls or reinstall `v2.2.0-beta.2` and restart. Software rollback does not revert physical actions or cloud settings; verify and restore any device settings in the official app.
 
-Indicator light writes, notification settings, complete calibration workflow and validated daily consumption statistics remain incomplete. No claim of complete hardware compatibility or upstream acceptance is made. Report redacted symptoms only; never share credentials, tokens, device IDs or raw API responses.
+The complete calibration result workflow, verified daily consumption/duration, historical timeline and individual-pet attribution remain incomplete. Report redacted symptoms only; never share credentials, tokens, device IDs or raw API responses.
+
+Prior upstream contributions [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected changes from [#77](https://github.com/hasscc/catlink/pull/77) are retained.
 
 <div align="center">
   <h2>CATLINK v2 Integration for Home Assistant</h2>

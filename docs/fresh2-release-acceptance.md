@@ -27,3 +27,7 @@ Extended read-only monitoring and unit corrections passed regression validation 
 ## Experimental controls checkpoint
 
 The supplementary app-contract investigation supplied request forms for manual dispensing, feeding mode, smart settings, scheduled limit, child lock, schedule operations, night mode and maintenance. These are implemented behind an explicit opt-in limited to Standard_Edition, with readback where applicable and no automatic write replay. The code revision passed 324 automated tests. Live validation is still required; software rollback does not revert physical actions or cloud settings. Indicator and notification setters remain unknown. Do not call the release complete or submit unverified hardware claims upstream.
+
+## v2.2.0 release scope
+
+The owner reported main feeding controls working on beta.2; this is a user report, not automated hardware certification. The targeted API analysis recovered indicator and notification contracts and a live read-only notification response. Implementation uses explicit request codes, conservative read-back, dynamic permission-aware notifications, no command replay, and raw intake telemetry without a daily mass claim. New writes and complete calibration are still experimental, enabled only by opt-in. Do not claim individual consumption or a verified daily total. See fresh2-controls.md for limitations.
