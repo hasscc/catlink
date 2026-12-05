@@ -1,6 +1,6 @@
 # Fresh 2 Standard experimental controls
 
-Development branch only. Enable the experimental Fresh 2 controls option to expose controls; default off. No action runs on setup. Other FEEDER_PRO model variants remain read-only.
+Available in v2.2.0-beta.2, an experimental pre-release. Enable the experimental Fresh 2 controls option to expose controls; default off. No action runs on setup. Other FEEDER_PRO model variants remain read-only.
 
 Supported implementation: manual dispensing 1–5 servings; feeding mode; smart refill/daily maximum/threshold; scheduled pause limit; child lock; global schedule toggle; desiccant reset. Device-targeted actions: fresh2_schedule (daily add, edit preserving recurrence, delete, toggle); fresh2_night_mode (explicit interval); fresh2_maintenance (confirmed scale zero / serving calibration). Times are device-local. Individual weekday mapping is not inferred. Maintenance starts a command; calibration may dispense food. Do not run these commands automatically on setup.
 
