@@ -3,7 +3,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, master, v2.1.1-beta-tests, beta/catlink-feeder]
+    branches: [main, master, v2.1.1-beta-tests]
   pull_request:
     branches: [main, master, v2.1.1-beta-tests]
 

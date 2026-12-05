@@ -1,19 +1,3 @@
-> **ArrowSK CATLINK v2.2.0.** Email login, discovery, bowl weight and the main feeding controls were reported working on Fresh 2 Standard (CL-FD-01, V01.39) during supervised testing of the previous beta. This release adds opt-in indicator and notification controls based on recovered app contracts; their physical behavior has not yet been validated. Maintenance and advanced controls remain opt-in. This is not a claim of full hardware support.
-
-## Installation and update
-
-1. Back up Home Assistant. The upstream and fork packages share the `catlink` domain; do not install both simultaneously. Preserve existing config entries and entity registry.
-2. In HACS, use `https://github.com/ArrowSK/catlink` as a custom Integration repository. Select `v2.2.0`.
-3. Restart Home Assistant. Existing accounts do not require reconfiguration. Preserve the verified source-unit setting; HA controls display units separately. For new accounts, enter an email address or full international phone number and password only in Home Assistant. Prefer a separate account with shared device access.
-4. To use controls, open Settings → Devices & services → CatLink → Configure and enable **Experimental Fresh 2 device controls**. This option defaults to off and is limited to Standard_Edition FEEDER_PRO devices. Existing opt-in settings are preserved. No command runs on setup. See [Fresh 2 controls](docs/fresh2-controls.md).
-5. New in this release: indicator On/Off select and raw status; live notification preferences with switches only for writable items. The indicator on response code is not yet documented. A supervised Off → On transition can establish its raw code during the current session. If the code is unknown after a restart, the select reports unknown instead of guessing. Confirm physical illumination and the app state. Disabled notification items remain read-only. Reported food intake is raw, without a verified mass unit or aggregation period; FOOD_OUT events do not prove ingestion.
-
-Rollback: disable controls or reinstall `v2.2.0-beta.2` and restart. Software rollback does not revert physical actions or cloud settings; verify and restore any device settings in the official app.
-
-The complete calibration result workflow, verified daily consumption/duration, historical timeline and individual-pet attribution remain incomplete. Report redacted symptoms only; never share credentials, tokens, device IDs or raw API responses.
-
-Prior upstream contributions [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected changes from [#77](https://github.com/hasscc/catlink/pull/77) are retained.
-
 <div align="center">
   <h2>CATLINK v2 Integration for Home Assistant</h2>
 </div>
@@ -163,10 +147,6 @@ wget -O - https://get.hacs.vip | DOMAIN=catlink REPO_PATH=hasscc/catlink ARCHIVE
 
 #### Additional supported devices
 
-Feeder Pro (`FEEDER_PRO`) has read-only support for dispensing status, food tray
-weight, connectivity, errors and recent feeding records. Feeding buttons, portion
-controls and mode changes are not exposed for this model.
-
 <div style="display: flex; justify-content: space-between; flex-wrap: nowrap; gap: 16px;">
 
   <div style="text-align: center; width: 33.33%;">
@@ -237,7 +217,7 @@ controls and mode changes are not exposed for this model.
 
 > ! Recommend sharing devices to another account, because you can keep only one login session, which means that you'll have to re-login to CATLINK each time your HA instance pulls the data.
 
-Use the configuration flow with your CATLINK email address or full phone number (e.g. +493034994004) and password. <br>
+Just use ConfigFlow. Enter your phonenumber (eg. +493034994004) and password. <br>
 That's it. <br>
 It will automatically discover your Region, Cats & Devices.
 
@@ -278,3 +258,8 @@ Please visit [CONTRIBUTE](/CONTRIBUTE.md), and be aware of [this](/CODE_OF_CONDU
   <br><br>
   By using these logos in your documentation or materials, you acknowledge and agree to comply with all applicable trademark laws and the usage guidelines set by the respective trademark holders.
 </p>
+
+
+### Fresh 2 Standard (FEEDER_PRO)
+
+Support for CL-FD-01 / Standard_Edition includes email or phone authentication, device discovery, bowl mass with explicit API source-unit selection, status, recent feeding events, desiccant countdown, and reported feeding parameters. See [Fresh 2 controls](docs/fresh2-controls.md) for experimental opt-in controls and current hardware limitations. The reported food-intake field is intentionally not exposed as a verified daily mass. Existing unique IDs are preserved. No commands run on setup.
