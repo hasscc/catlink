@@ -105,17 +105,15 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: password,
                 }
                 account = Account(self.hass, config)
-                await account.async_check_auth()
-
                 self._account = account
                 self._config = config
 
-                if self.source == SOURCE_REAUTH:
-                    return self.async_update_reload_and_abort(
-                        self._get_reauth_entry(), data=self._config
-                    )
-
                 try:
+                    await account.async_check_auth()
+                    if self.source == SOURCE_REAUTH:
+                        return self.async_update_reload_and_abort(
+                            self._get_reauth_entry(), data=self._config
+                        )
                     devices = await account.get_devices()
                 except HomeAssistantError:
                     errors["base"] = ERROR_CANNOT_CONNECT
@@ -140,6 +138,8 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
                             self._supported_ids.append(did)
 
                     return await self.async_step_discovery()
+                finally:
+                    account.close()
 
         reauth_entry = (
             self._get_reauth_entry() if self.source == SOURCE_REAUTH else None
@@ -238,8 +238,8 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
             self.hass,
             {**dict(self.config_entry.data), **dict(self.config_entry.options or {})},
         )
-        await account.async_check_auth()
         try:
+            await account.async_check_auth()
             devices = await account.get_devices() or []
         except HomeAssistantError:
             self._discovery_failed = True
@@ -248,6 +248,8 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
                 data_schema=vol.Schema({}),
                 errors={"base": ERROR_CANNOT_CONNECT},
             )
+        finally:
+            account.close()
         self._discovery_failed = False
 
         device_options: dict[str, str] = {}

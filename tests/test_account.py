@@ -543,9 +543,8 @@ class TestAccountGetDevices:
 
         with patch.object(acc, "async_login", new_callable=AsyncMock) as mock_login:
             mock_login.return_value = False
-            devices = await acc.get_devices()
-
-            assert devices == []
+            with pytest.raises(HomeAssistantError, match="authentication failed"):
+                await acc.get_devices()
             mock_login.assert_called_once()
 
 
@@ -805,3 +804,9 @@ async def test_retry_resigns_parameters_and_preserves_post_get(account):
         sign = signed.pop("sign")
         assert signed["token"] == token
         assert sign == account.params_sign(signed)
+
+
+def test_account_close_detaches_session(account):
+    """Do not close Home Assistant's shared connector."""
+    account.close()
+    account.http.detach.assert_called_once_with()

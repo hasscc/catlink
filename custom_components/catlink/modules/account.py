@@ -43,6 +43,10 @@ class Account:
         self.hass = hass
         self.http = aiohttp_client.async_create_clientsession(hass, auto_cleanup=False)
 
+    def close(self) -> None:
+        """Release the session without closing HA's shared connector."""
+        self.http.detach()
+
     def get_config(self, key, default=None) -> str:
         """Return the config of the account."""
         val = self._config.get(key)
@@ -214,7 +218,7 @@ class Account:
         """Get the devices of the account."""
         if not self.token:
             if not await self.async_login():
-                return []
+                raise HomeAssistantError("CATLINK device discovery authentication failed")
 
         refreshed = False
         empty_response = False

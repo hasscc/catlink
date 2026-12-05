@@ -3,6 +3,7 @@
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_DEVICES
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -40,8 +41,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_ids = entry.options.get(CONF_DEVICE_IDS) if entry.options else None
     coordinator = DevicesCoordinator(acc, entry.entry_id, device_ids=device_ids)
 
-    await acc.async_check_auth()
-    await coordinator.async_refresh()
+    try:
+        await acc.async_check_auth()
+        await coordinator.async_refresh()
+        if not coordinator.last_update_success:
+            raise ConfigEntryNotReady("Could not fetch CATLINK devices")
+    except Exception:
+        _remove_coordinator_devices(hass, coordinator)
+        acc.close()
+        raise
 
     hass.data[DOMAIN][CONF_ACCOUNTS][acc.uid] = acc
     hass.data[DOMAIN]["coordinators"][coordinator.name] = coordinator
@@ -54,11 +62,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    await hass.config_entries.async_unload_platforms(entry, SUPPORTED_DOMAINS)
+    if not await hass.config_entries.async_unload_platforms(entry, SUPPORTED_DOMAINS):
+        return False
+
+    coordinator = hass.data[DOMAIN]["entry_coordinators"].get(entry.entry_id)
+    if coordinator is not None:
+        _remove_coordinator_devices(hass, coordinator)
 
     uid = f"{entry.data.get('phone_iac', '86')}-{entry.data.get('phone', '')}"
-    if uid in hass.data[DOMAIN][CONF_ACCOUNTS]:
-        del hass.data[DOMAIN][CONF_ACCOUNTS][uid]
+    acc = hass.data[DOMAIN][CONF_ACCOUNTS].pop(uid, None)
+    if acc is not None:
+        acc.close()
     coordinator_name = f"{DOMAIN}-{uid}-{CONF_DEVICES}"
     if coordinator_name in hass.data[DOMAIN]["coordinators"]:
         del hass.data[DOMAIN]["coordinators"][coordinator_name]
@@ -68,3 +82,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         del hass.data[DOMAIN]["add_entities"][entry.entry_id]
 
     return True
+
+
+def _remove_coordinator_devices(hass: HomeAssistant, coordinator: DevicesCoordinator) -> None:
+    """Drop devices owned by this coordinator so reload binds them to the new one."""
+    devices = hass.data[DOMAIN][CONF_DEVICES]
+    for device_id, device in list(devices.items()):
+        if device.coordinator is coordinator:
+            del devices[device_id]
