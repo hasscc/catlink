@@ -24,6 +24,8 @@ CONF_LANGUAGE = "language"
 CONF_CATS = "cats"
 CONF_DEVICE_IDS = "device_ids"
 CONF_UPDATE_INTERVAL = "update_interval"
+CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT = "feeder_pro_weight_source_unit"
+FEEDER_PRO_WEIGHT_SOURCE_UNITS = {"unverified": "Unverified", "g": "Grams (g)", "oz": "Ounces (oz)"}
 
 DEFAULT_API_BASE = "https://app.catlinks.cn/api/"
 

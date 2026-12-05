@@ -7,6 +7,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfMass, UnitOfTime
 
+from ..const import CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT
 from .base import Device
 from .mixins.logs import LogsMixin
 
@@ -54,8 +55,8 @@ class FeederProDevice(LogsMixin, Device):
         return self.detail.get("foodOutStatus")
 
     @property
-    def weight(self) -> float | None:
-        """Return the food tray weight in grams, when supplied."""
+    def raw_weight(self) -> float | None:
+        """Return the API bowl reading without assigning an unverified unit."""
         value = self.detail.get("weight")
         if value is None or isinstance(value, bool):
             return None
@@ -63,7 +64,30 @@ class FeederProDevice(LogsMixin, Device):
             weight = float(value)
         except (TypeError, ValueError):
             return None
-        return weight if isfinite(weight) else None
+        return weight if isfinite(weight) and weight >= 0 else None
+
+    @property
+    def weight_source_unit(self) -> str:
+        """Use an explicitly verified per-account source unit, never guess."""
+        unit = self.account.get_config(CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, "unverified")
+        return unit if unit in ("g", "oz") else "unverified"
+
+    @property
+    def weight(self) -> float | None:
+        """Normalize verified bowl readings to grams for HA unit conversion."""
+        raw = self.raw_weight
+        if raw is None or self.weight_source_unit == "unverified":
+            return None
+        return raw * 28.349523125 if self.weight_source_unit == "oz" else raw
+
+    def weight_attrs(self) -> dict:
+        """Make the original reading available for unit verification."""
+        return {"raw_api_weight": self.raw_weight, "source_unit": self.weight_source_unit}
+
+    @property
+    def power_source(self) -> str | None:
+        """Only translate the power-source code observed in the audit."""
+        return "Mains" if self.detail.get("feederproPowerModel") == "MAIN_POWER" else None
 
     @property
     def online(self) -> bool | None:
@@ -201,6 +225,10 @@ class FeederProDevice(LogsMixin, Device):
             "feeding_mode_code": self.detail.get("currentModel"),
             "indicator_light_status": self.detail.get("indicatorLightStatus"),
             "power_model": self.detail.get("feederproPowerModel"),
+            "bowl_balance_status_code": self.detail.get("balanceStatusOfBowl"),
+            "reservoir_status_code": self.detail.get("totalStatus"),
+            "timezone": self.detail.get("timezoneId"),
+            "gmt_offset": self.detail.get("gmt"),
         }
 
     @property
@@ -217,8 +245,11 @@ class FeederProDevice(LogsMixin, Device):
                 "class": SensorDeviceClass.WEIGHT,
                 "unit": UnitOfMass.GRAMS,
                 "state_class": SensorStateClass.MEASUREMENT,
+                "native_mass": True,
+                "state_attrs": self.weight_attrs,
             },
             "error": {"icon": "mdi:alert-circle"},
+            "power_source": {"name": "Power source", "icon": "mdi:power-plug"},
             "desiccant_days_remaining": {
                 "name": "Desiccant days remaining",
                 "icon": "mdi:calendar-clock",

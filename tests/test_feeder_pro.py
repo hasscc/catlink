@@ -8,7 +8,7 @@ from custom_components.catlink.devices.feeder import FeederDevice
 from custom_components.catlink.devices.feeder_pro import FeederProDevice
 from custom_components.catlink.devices.registry import create_device
 from custom_components.catlink.entities.binary import CatlinkBinarySensorEntity
-from custom_components.catlink.entities.sensor import CatlinkSensorEntity
+from custom_components.catlink.entities.sensor import CatlinkMassSensorEntity, CatlinkSensorEntity
 
 
 @pytest.fixture
@@ -16,6 +16,7 @@ def feeder_pro():
     """Create a Feeder Pro with an offline account stub."""
     coordinator = MagicMock()
     coordinator.account.request = AsyncMock()
+    coordinator.account.get_config.return_value = "g"
     device = create_device(
         {
             "id": "feeder-pro-test",
@@ -260,3 +261,32 @@ def test_audited_detail_conflicting_error(feeder_pro):
     assert feeder_pro.error is None
     feeder_pro.detail = {"currentErrorType": "MOTOR_ERROR"}
     assert feeder_pro.error == "MOTOR_ERROR"
+
+
+@pytest.mark.parametrize(("unit", "raw", "expected"), [
+    ("g", "16", 16.0),
+    ("oz", "0.56", 15.87573295),
+    ("unverified", "0.56", None),
+    ("invalid", "0.56", None),
+    ("oz", "0", 0.0),
+    ("g", "-1", None),
+])
+def test_weight_source_unit(feeder_pro, unit, raw, expected):
+    feeder_pro.account.get_config.return_value = unit
+    feeder_pro.detail = {"weight": raw}
+    assert feeder_pro.weight == (pytest.approx(expected) if expected is not None else None)
+    if float(raw) >= 0:
+        assert feeder_pro.weight_attrs()["raw_api_weight"] == float(raw)
+    native = CatlinkMassSensorEntity("weight", feeder_pro, feeder_pro.hass_sensor["weight"])
+    assert native.native_value == (pytest.approx(expected) if expected is not None else None)
+    assert native.unique_id == "FEEDER_PRO_00:00:00:00:00:01-weight"
+
+
+def test_power_source_only_known_code(feeder_pro):
+    feeder_pro.detail = {"feederproPowerModel": "MAIN_POWER",
+                         "indicatorLightStatus": "CLOSE", "batteryStatus": 2}
+    assert feeder_pro.power_source == "Mains"
+    assert feeder_pro.state_attrs()["indicator_light_status"] == "CLOSE"
+    assert feeder_pro.state_attrs()["battery_status_code"] == 2
+    feeder_pro.detail["feederproPowerModel"] = "UNVERIFIED_CODE"
+    assert feeder_pro.power_source is None

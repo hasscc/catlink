@@ -478,3 +478,26 @@ async def test_email_discovery_title(
     )
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["title"] == email
+
+
+async def test_feeder_pro_weight_source_option(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    mock_account.return_value.get_devices = AsyncMock(
+        return_value=[{"id": "pro", "deviceType": "FEEDER_PRO"}]
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_PHONE_IAC: "86", CONF_PHONE: "13812345678"},
+        options={CONF_DEVICE_IDS: ["pro"], CONF_UPDATE_INTERVAL: 60},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    key = "feeder_pro_weight_source_unit"
+    assert result["data_schema"]({})[key] == "unverified"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_DEVICE_IDS: ["pro"], CONF_UPDATE_INTERVAL: 60, key: "oz"},
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][key] == "oz"

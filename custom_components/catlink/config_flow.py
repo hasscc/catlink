@@ -28,12 +28,14 @@ from .const import (
     API_SERVERS,
     CONF_API_BASE,
     CONF_DEVICE_IDS,
+    CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT,
     CONF_PHONE,
     CONF_PHONE_IAC,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
     ERROR_CANNOT_CONNECT,
     ERROR_INVALID_AUTH,
+    FEEDER_PRO_WEIGHT_SOURCE_UNITS,
     SUPPORTED_DEVICE_TYPES,
 )
 from .helpers import discover_region, parse_phone_number
@@ -270,6 +272,18 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
             )
 
         current_interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, 60)
+        weight_options = {}
+        if any(dat.get("deviceType") == "FEEDER_PRO" for dat in devices) or (
+            CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT in self.config_entry.options
+        ):
+            current_unit = self.config_entry.options.get(
+                CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, "unverified"
+            )
+            if current_unit not in FEEDER_PRO_WEIGHT_SOURCE_UNITS:
+                current_unit = "unverified"
+            weight_options[vol.Optional(
+                CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, default=current_unit
+            )] = vol.In(FEEDER_PRO_WEIGHT_SOURCE_UNITS)
 
         return self.async_show_form(
             step_id="init",
@@ -291,6 +305,7 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
                             unit_of_measurement="s",
                         )
                     ),
+                    **weight_options,
                 }
             ),
         )
