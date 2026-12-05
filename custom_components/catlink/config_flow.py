@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_PASSWORD
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -27,11 +28,15 @@ from .const import (
     API_SERVERS,
     CONF_API_BASE,
     CONF_DEVICE_IDS,
+    CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS,
+    CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT,
     CONF_PHONE,
     CONF_PHONE_IAC,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
+    ERROR_CANNOT_CONNECT,
     ERROR_INVALID_AUTH,
+    FEEDER_PRO_WEIGHT_SOURCE_UNITS,
     SUPPORTED_DEVICE_TYPES,
 )
 from .helpers import discover_region, parse_phone_number
@@ -87,7 +92,10 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
             phone_raw = user_input[CONF_PHONE].strip()
             password = user_input[CONF_PASSWORD]
 
-            phone_iac, phone_number = parse_phone_number(phone_raw)
+            if "@" in phone_raw:
+                phone_iac, phone_number = "", phone_raw
+            else:
+                phone_iac, phone_number = parse_phone_number(phone_raw)
             region = await discover_region(self.hass, phone_iac, phone_number, password)
             if region is None:
                 errors["base"] = ERROR_INVALID_AUTH
@@ -100,37 +108,41 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: password,
                 }
                 account = Account(self.hass, config)
-                await account.async_check_auth()
-
                 self._account = account
                 self._config = config
 
-                if self.source == SOURCE_REAUTH:
-                    return self.async_update_reload_and_abort(
-                        self._get_reauth_entry(), data=self._config
-                    )
+                try:
+                    await account.async_check_auth()
+                    if self.source == SOURCE_REAUTH:
+                        return self.async_update_reload_and_abort(
+                            self._get_reauth_entry(), data=self._config
+                        )
+                    devices = await account.get_devices()
+                except HomeAssistantError:
+                    errors["base"] = ERROR_CANNOT_CONNECT
+                else:
+                    if not devices:
+                        return self.async_create_entry(
+                            title=phone_number if "@" in phone_number else f"+{phone_iac}{phone_number}",
+                            data=self._config,
+                            options={CONF_DEVICE_IDS: [], CONF_UPDATE_INTERVAL: 60},
+                        )
 
-                devices = await account.get_devices()
-                if not devices:
-                    return self.async_create_entry(
-                        title=f"+{phone_iac}{phone_number}",
-                        data=self._config,
-                        options={CONF_DEVICE_IDS: [], CONF_UPDATE_INTERVAL: 60},
-                    )
+                    self._discovered_devices = devices
+                    self._device_options = {}
+                    self._supported_ids = []
+                    for dat in devices:
+                        did = dat.get("id")
+                        if not did:
+                            continue
+                        supported = dat.get("deviceType", "") in SUPPORTED_DEVICE_TYPES
+                        self._device_options[did] = _device_label(dat, supported)
+                        if supported:
+                            self._supported_ids.append(did)
 
-                self._discovered_devices = devices
-                self._device_options = {}
-                self._supported_ids = []
-                for dat in devices:
-                    did = dat.get("id")
-                    if not did:
-                        continue
-                    supported = dat.get("deviceType", "") in SUPPORTED_DEVICE_TYPES
-                    self._device_options[did] = _device_label(dat, supported)
-                    if supported:
-                        self._supported_ids.append(did)
-
-                return await self.async_step_discovery()
+                    return await self.async_step_discovery()
+                finally:
+                    account.close()
 
         reauth_entry = (
             self._get_reauth_entry() if self.source == SOURCE_REAUTH else None
@@ -139,7 +151,7 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if reauth_entry:
             piac = reauth_entry.data.get(CONF_PHONE_IAC, "")
             pnum = reauth_entry.data.get(CONF_PHONE, "")
-            default_phone = f"+{piac}{pnum}" if piac and pnum else ""
+            default_phone = pnum if "@" in pnum else (f"+{piac}{pnum}" if piac and pnum else "")
 
         schema = vol.Schema(
             {
@@ -165,7 +177,11 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title=f"+{self._config[CONF_PHONE_IAC]}{self._config[CONF_PHONE]}",
+                title=(
+                    self._config[CONF_PHONE]
+                    if "@" in self._config[CONF_PHONE]
+                    else f"+{self._config[CONF_PHONE_IAC]}{self._config[CONF_PHONE]}"
+                ),
                 data=self._config,
                 options={
                     CONF_DEVICE_IDS: selected_ids,
@@ -209,19 +225,35 @@ class CatlinkConfigFlow(ConfigFlow, domain=DOMAIN):
 class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
     """Handle CatLink options flow."""
 
+    def __init__(self) -> None:
+        """Initialize the options flow."""
+        super().__init__()
+        self._discovery_failed = False
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage device selection and refresh interval."""
-        if user_input is not None:
+        if user_input is not None and not self._discovery_failed:
             return self.async_create_entry(data=user_input)
 
         account = Account(
             self.hass,
             {**dict(self.config_entry.data), **dict(self.config_entry.options or {})},
         )
-        await account.async_check_auth()
-        devices = await account.get_devices() or []
+        try:
+            await account.async_check_auth()
+            devices = await account.get_devices() or []
+        except HomeAssistantError:
+            self._discovery_failed = True
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema({}),
+                errors={"base": ERROR_CANNOT_CONNECT},
+            )
+        finally:
+            account.close()
+        self._discovery_failed = False
 
         device_options: dict[str, str] = {}
         supported_ids: list[str] = []
@@ -241,6 +273,22 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
             )
 
         current_interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, 60)
+        weight_options = {}
+        if any(dat.get("deviceType") == "FEEDER_PRO" for dat in devices) or (
+            CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT in self.config_entry.options
+        ):
+            current_unit = self.config_entry.options.get(
+                CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, "unverified"
+            )
+            if current_unit not in FEEDER_PRO_WEIGHT_SOURCE_UNITS:
+                current_unit = "unverified"
+            weight_options[vol.Optional(
+                CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, default=current_unit
+            )] = vol.In(FEEDER_PRO_WEIGHT_SOURCE_UNITS)
+            weight_options[vol.Optional(
+                CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS,
+                default=self.config_entry.options.get(CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS, False),
+            )] = bool
 
         return self.async_show_form(
             step_id="init",
@@ -262,6 +310,7 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
                             unit_of_measurement="s",
                         )
                     ),
+                    **weight_options,
                 }
             ),
         )

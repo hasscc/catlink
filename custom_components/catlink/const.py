@@ -24,11 +24,16 @@ CONF_LANGUAGE = "language"
 CONF_CATS = "cats"
 CONF_DEVICE_IDS = "device_ids"
 CONF_UPDATE_INTERVAL = "update_interval"
+CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT = "feeder_pro_weight_source_unit"
+CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS = "feeder_pro_experimental_controls"
+FEEDER_PRO_WEIGHT_SOURCE_UNITS = {"unverified": "Unverified", "g": "Grams (g)", "oz": "Ounces (oz)"}
 
 DEFAULT_API_BASE = "https://app.catlinks.cn/api/"
 
-# Device types with full support (sensors, switches, selects, etc.)
-SUPPORTED_DEVICE_TYPES = frozenset({"C08", "SCOOPER", "LITTER_BOX_599", "FEEDER", "PUREPRO"})
+# Device types with dedicated entities, including read-only devices.
+SUPPORTED_DEVICE_TYPES = frozenset(
+    {"C08", "SCOOPER", "LITTER_BOX_599", "FEEDER", "FEEDER_PRO", "PUREPRO"}
+)
 
 # API server regions: value is the API base URL
 API_SERVERS: dict[str, str] = {

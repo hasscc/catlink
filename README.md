@@ -258,3 +258,8 @@ Please visit [CONTRIBUTE](/CONTRIBUTE.md), and be aware of [this](/CODE_OF_CONDU
   <br><br>
   By using these logos in your documentation or materials, you acknowledge and agree to comply with all applicable trademark laws and the usage guidelines set by the respective trademark holders.
 </p>
+
+
+### Fresh 2 Standard (FEEDER_PRO)
+
+Support for CL-FD-01 / Standard_Edition includes email or phone authentication, device discovery, bowl mass with explicit API source-unit selection, status, recent feeding events, desiccant countdown, and reported feeding parameters. See [Fresh 2 controls](docs/fresh2-controls.md) for experimental opt-in controls and current hardware limitations. The reported food-intake field is intentionally not exposed as a verified daily mass. Existing unique IDs are preserved. No commands run on setup.

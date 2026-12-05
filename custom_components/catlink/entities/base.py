@@ -14,6 +14,8 @@ from ..devices.base import Device
 class CatlinkEntity(CoordinatorEntity):
     """CatlinkEntity."""
 
+    _entity_id_format = f"{DOMAIN}.{{}}"
+
     def __init__(self, name, device: Device, option=None) -> None:
         """Initialize the entity."""
         self.coordinator = device.coordinator
@@ -22,13 +24,14 @@ class CatlinkEntity(CoordinatorEntity):
         self._name = name
         self._device = device
         self._option = option or {}
+        self._attr_state = None
         display_name = self._option.get("name", name)
         self._attr_name = f"{device.name} {display_name}".strip()
         self._attr_device_id = f"{device.type}_{device.mac}"
         self._attr_unique_id = f"{self._attr_device_id}-{name}"
         mac = device.mac[-4:] if device.mac else device.id
         object_id = f"{device.type}_{mac}_{name}"
-        self.entity_id = f"{DOMAIN}.{slugify(object_id)}"
+        self.entity_id = self._entity_id_format.format(slugify(object_id))
         self._attr_icon = self._option.get("icon")
         self._attr_device_class = self._option.get("class")
         self._attr_native_unit_of_measurement = self._option.get("unit")
@@ -45,6 +48,12 @@ class CatlinkEntity(CoordinatorEntity):
             manufacturer="CatLink",
             sw_version=device.detail.get("firmwareVersion"),
         )
+
+    @property
+    def available(self) -> bool:
+        """Optionally restrict controls to known live device capabilities."""
+        check = self._option.get("available")
+        return super().available and (not callable(check) or bool(check()))
 
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
@@ -66,11 +75,12 @@ class CatlinkEntity(CoordinatorEntity):
 
     def update(self) -> None:
         """Update the entity."""
-        if hasattr(self._device, self._name):
+        getter = self._option.get("state_value")
+        if callable(getter):
+            self._attr_state = getter()
+        elif hasattr(self._device, self._name):
             self._attr_state = getattr(self._device, self._name)
-            _LOGGER.debug(
-                "Entity update: %s", [self.entity_id, self._name, self._attr_state]
-            )
+            _LOGGER.debug("CATLINK entity state updated")
         entity_picture = self._option.get("entity_picture")
         if callable(entity_picture):
             self._attr_entity_picture = entity_picture()

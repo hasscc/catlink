@@ -127,6 +127,7 @@ class TestDiscoverRegion:
 
             assert result == "global"
             mock_account.async_login.assert_called_once()
+            mock_account.close.assert_called_once_with()
 
     @pytest.mark.usefixtures("enable_custom_integrations")
     async def test_discover_region_returns_none_when_all_fail(self, hass) -> None:
@@ -141,6 +142,7 @@ class TestDiscoverRegion:
             result = await discover_region(hass, "86", "13812345678", "wrongpass")
 
             assert result is None
+            assert mock_account.close.call_count == 4
 
 
 class TestAsyncSetupDomainPlatform:

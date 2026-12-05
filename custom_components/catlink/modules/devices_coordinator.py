@@ -10,6 +10,7 @@ from .account import Account
 from ..const import _LOGGER, CONF_DEVICE_IDS, DOMAIN, SUPPORTED_DOMAINS
 from ..devices.registry import create_device
 from ..entities.registry import DOMAIN_ENTITY_CLASSES
+from ..entities.sensor import CatlinkMassSensorEntity
 from ..models.additional_cfg import AdditionalDeviceConfig
 
 
@@ -128,7 +129,8 @@ class DevicesCoordinator(DataUpdateCoordinator):
             if key in self._subs:
                 pass
             elif entity_cls is not None:
-                new = entity_cls(k, dvc, cfg)
+                cls = CatlinkMassSensorEntity if domain == "sensor" and cfg.get("native_mass") else entity_cls
+                new = cls(k, dvc, cfg)
             if new:
                 self._subs[key] = new
                 add([new])

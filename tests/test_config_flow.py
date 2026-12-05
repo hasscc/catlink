@@ -9,6 +9,7 @@ from custom_components.catlink.const import (
     CONF_PHONE_IAC,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
+    ERROR_CANNOT_CONNECT,
     ERROR_INVALID_AUTH,
 )
 import pytest
@@ -17,6 +18,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant import data_entry_flow
 from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 
 class TestDeviceLabel:
@@ -154,6 +156,33 @@ async def test_user_step_invalid_auth(
         assert result["errors"]["base"] == ERROR_INVALID_AUTH
 
 
+async def test_user_discovery_failure_can_be_retried(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """A discovery outage keeps the account form open instead of saving no devices."""
+    mock_account.return_value.get_devices.side_effect = [
+        HomeAssistantError("Device discovery failed"),
+        [{"id": "dev1", "deviceType": "SCOOPER"}],
+    ]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    credentials = {"phone": "+8613812345678", "password": "testpass"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], credentials
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": ERROR_CANNOT_CONNECT}
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], credentials
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.FORM
+    assert result["step_id"] == "discovery"
+
+
 async def test_discovery_step_form(
     hass: HomeAssistant, enable_custom_integrations, mock_account
 ) -> None:
@@ -220,6 +249,36 @@ async def test_discovery_step_create_entry(
     assert result["title"] == "+8613812345678"
     assert result["options"][CONF_DEVICE_IDS] == ["dev1"]
     assert result["options"][CONF_UPDATE_INTERVAL] == 120
+
+
+async def test_feeder_pro_is_supported_in_discovery(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """Select Feeder Pro by default and label it as supported."""
+    mock_account.return_value.get_devices = AsyncMock(
+        return_value=[
+            {
+                "id": "feeder-pro-test",
+                "deviceName": "Kitchen",
+                "model": "Feeder Pro",
+                "deviceType": "FEEDER_PRO",
+            }
+        ]
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"phone": "+8613812345678", "password": "testpass"},
+    )
+    assert result["step_id"] == "discovery"
+    assert result["description_placeholders"]["supported_count"] == "1"
+    assert result["description_placeholders"]["unsupported_count"] == "0"
+    schema = result["data_schema"]
+    assert schema({})[CONF_DEVICE_IDS] == ["feeder-pro-test"]
+    selector = schema.schema[next(key for key in schema.schema if key == CONF_DEVICE_IDS)]
+    assert selector.options["feeder-pro-test"] == "Kitchen (Feeder Pro) - Supported"
 
 
 async def test_reauth_flow(
@@ -340,3 +399,105 @@ async def test_options_flow(
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_DEVICE_IDS] == ["dev1", "dev2"]
     assert result["data"][CONF_UPDATE_INTERVAL] == 300
+
+
+@pytest.mark.parametrize("recover", [True, False])
+async def test_options_discovery_failure_preserves_selection(
+    hass: HomeAssistant, enable_custom_integrations, mock_account, recover
+) -> None:
+    """Retrying an outage must not replace the existing selection with an empty one."""
+    options = {CONF_DEVICE_IDS: ["dev1"], CONF_UPDATE_INTERVAL: 120}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_PHONE_IAC: "86", CONF_PHONE: "13812345678"},
+        options=options,
+    )
+    entry.add_to_hass(hass)
+    mock_account.return_value.get_devices.side_effect = [
+        HomeAssistantError("Device discovery failed"),
+        [{"id": "dev1", "deviceType": "SCOOPER"}]
+        if recover else HomeAssistantError("Device discovery failed"),
+    ]
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == data_entry_flow.FlowResultType.FORM
+    assert result["errors"] == {"base": ERROR_CANNOT_CONNECT}
+    assert dict(entry.options) == options
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] == data_entry_flow.FlowResultType.FORM
+    assert dict(entry.options) == options
+    if not recover:
+        assert result["errors"] == {"base": ERROR_CANNOT_CONNECT}
+        return
+
+    assert not result.get("errors")
+    assert result["data_schema"]({})[CONF_DEVICE_IDS] == ["dev1"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], options
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"] == options
+
+
+async def test_email_setup_preserves_identifier(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """The existing account field accepts email and displays it without a plus."""
+    email = "test@example.invalid"
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"phone": email, "password": "testpass"}
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["title"] == email
+    assert result["data"][CONF_PHONE] == email
+    assert result["data"][CONF_PHONE_IAC] == ""
+
+
+async def test_email_discovery_title(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    """Email account remains correctly named after device selection."""
+    email = "test@example.invalid"
+    mock_account.return_value.uid = "-" + email
+    mock_account.return_value.get_devices = AsyncMock(return_value=[
+        {"id": "test-feeder", "deviceName": "Feeder", "deviceType": "FEEDER_PRO"}
+    ])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"phone": email, "password": "testpass"}
+    )
+    assert result["step_id"] == "discovery"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DEVICE_IDS: ["test-feeder"], CONF_UPDATE_INTERVAL: 60}
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["title"] == email
+
+
+async def test_feeder_pro_weight_source_option(
+    hass: HomeAssistant, enable_custom_integrations, mock_account
+) -> None:
+    mock_account.return_value.get_devices = AsyncMock(
+        return_value=[{"id": "pro", "deviceType": "FEEDER_PRO"}]
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_PHONE_IAC: "86", CONF_PHONE: "13812345678"},
+        options={CONF_DEVICE_IDS: ["pro"], CONF_UPDATE_INTERVAL: 60},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    key = "feeder_pro_weight_source_unit"
+    assert result["data_schema"]({})[key] == "unverified"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_DEVICE_IDS: ["pro"], CONF_UPDATE_INTERVAL: 60, key: "oz"},
+    )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][key] == "oz"
