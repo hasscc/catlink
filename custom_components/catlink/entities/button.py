@@ -10,6 +10,8 @@ class CatlinkButtonEntity(CatlinkEntity, ButtonEntity):
 
     _entity_id_format = "button.{}"
 
+    state = ButtonEntity.state
+
     async def async_press(self):
         """Press the button."""
         ret = False

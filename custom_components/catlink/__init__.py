@@ -13,6 +13,7 @@ from .const import (
     DOMAIN,
     SUPPORTED_DOMAINS,
 )
+from .feeder_services import async_register_feeder_services
 from .modules.account import Account
 from .modules.devices_coordinator import DevicesCoordinator
 
@@ -28,6 +29,7 @@ async def async_setup(hass: HomeAssistant, hass_config: dict) -> bool:
     hass.data[DOMAIN].setdefault("add_entities", {})
     hass.data[DOMAIN].setdefault("config", {})
     hass.data[DOMAIN].setdefault("entry_coordinators", {})
+    async_register_feeder_services(hass)
     return True
 
 

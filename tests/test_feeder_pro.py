@@ -351,3 +351,51 @@ async def test_lock_readback_mismatch_is_failure(controlled_feeder):
     with pytest.raises(HomeAssistantError, match="read-back"):
         await controlled_feeder.set_boolean("child_lock", "keyLock/setting", "lockStatus", True)
     controlled_feeder.account.request.assert_awaited_once()
+
+
+async def test_schedule_add_daily(controlled_feeder):
+    row = {"id": "test-slot", "hour": "08", "min": "30", "num": 1,
+           "repeat": "1,2,3,4,5,6,7", "enable": True}
+    controlled_feeder._read_timings = AsyncMock(side_effect=[[], [row]])
+    await controlled_feeder.change_schedule("add", "08:30", servings=1)
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/addTiming/v2",
+        {"deviceId": "feeder-pro-test", "timingSetting": "08:30-1-1,2,3,4,5,6,7"},
+        "POST", _retry_auth=False, allow_redirects=False,
+    )
+
+
+async def test_schedule_edit_preserves_repeat(controlled_feeder):
+    row = {"id": "test-slot", "hour": "08", "min": "30", "num": 1,
+           "repeat": "2,4,6", "enable": True}
+    controlled_feeder._read_timings = AsyncMock(side_effect=[
+        [row], [{**row, "hour": "09", "num": 2}]
+    ])
+    await controlled_feeder.change_schedule("edit", "08:30", "09:30", 2)
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/updTiming/v2",
+        {"deviceId": "feeder-pro-test", "timingId": "test-slot",
+         "timingSetting": "09:30-2-2,4,6"},
+        "POST", _retry_auth=False, allow_redirects=False,
+    )
+
+
+async def test_maintenance_requires_explicit_confirmation(controlled_feeder):
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError, match="confirmation"):
+        await controlled_feeder.maintenance("scale_zero", False)
+    controlled_feeder.account.request.assert_not_awaited()
+
+
+async def test_night_mode_readback(controlled_feeder):
+    async def request(*args, **kwargs):
+        controlled_feeder.detail.update(nightModeFlag=True, nightModeStartTime="22:00",
+                                        nightModeEndTime="07:00")
+        return {"returnCode": 0}
+    controlled_feeder.account.request.side_effect = request
+    await controlled_feeder.set_night_interval(True, "22:00", "07:00")
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/nightmode",
+        {"deviceId": "feeder-pro-test", "switchFlag": "true", "startTime": "22:00", "endTime": "07:00"},
+        "POST", _retry_auth=False, allow_redirects=False,
+    )

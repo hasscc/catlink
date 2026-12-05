@@ -236,6 +236,9 @@ class FeederProDevice(FeederProControls, LogsMixin, Device):
             "reservoir_status_code": self.detail.get("totalStatus"),
             "timezone": self.detail.get("timezoneId"),
             "gmt_offset": self.detail.get("gmt"),
+            "total_food_intake_raw": self.detail.get("totalFoodIntake"),
+            "night_mode_start": self.detail.get("nightModeStartTime"),
+            "night_mode_end": self.detail.get("nightModeEndTime"),
         }
 
     @property

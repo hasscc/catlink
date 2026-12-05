@@ -2,6 +2,7 @@
 import asyncio
 from functools import partial
 from math import isfinite
+import re
 
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
@@ -175,6 +176,131 @@ class FeederProControls:
             await self._fresh_detail()
             await self._write("desiccant/reset", {})
             return await self._confirm(lambda: self.desiccant_days_remaining == 30)
+
+    @staticmethod
+    def _checked_time(value):
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+            raise HomeAssistantError("Use a device-local HH:MM time")
+        return value
+
+    async def _read_timings(self):
+        try:
+            response = await self.account.request(
+                "token/device/feederpro/timings", {"deviceId": self.id},
+                "POST", _retry_auth=False, allow_redirects=False,
+            )
+        except (ClientError, TimeoutError, ValueError):
+            raise HomeAssistantError("Could not read feeder schedules") from None
+        data = response.get("data") if isinstance(response, dict) and response.get("returnCode") == 0 else None
+        rows = data.get("timings") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise HomeAssistantError("Could not read feeder schedules")
+        return rows
+
+    @staticmethod
+    def _slot_time(row):
+        return f"{row.get('hour')}:{row.get('min')}"
+
+    @staticmethod
+    def _find_slot(rows, time):
+        matches = [row for row in rows if FeederProControls._slot_time(row) == time]
+        if len(matches) != 1:
+            raise HomeAssistantError("Schedule time is missing or ambiguous")
+        return matches[0]
+
+    async def change_schedule(self, operation, time, new_time=None, servings=None, enabled=None):
+        """Edit schedules using device-local time, preserving weekday encoding.
+
+        New schedules are daily only until individual weekday coding is verified.
+        Existing recurrence is preserved exactly when editing a slot.
+        """
+        time = self._checked_time(time)
+        if operation not in ("add", "edit", "delete", "toggle"):
+            raise HomeAssistantError("Unsupported schedule operation")
+        async with self._control_lock:
+            await self._fresh_detail()
+            rows = await self._read_timings()
+            if operation == "add":
+                target = time
+                count = self._checked_int(servings, 1, 5)
+                repeat = "1,2,3,4,5,6,7"
+                if any(self._slot_time(row) == target for row in rows):
+                    raise HomeAssistantError("Schedule time already exists")
+                suffix, fields = "addTiming/v2", {"timingSetting": f"{target}-{count}-{repeat}"}
+            else:
+                slot = self._find_slot(rows, time)
+                timing_id = slot.get("id")
+                if not isinstance(timing_id, str) or not timing_id:
+                    raise HomeAssistantError("Schedule identifier unavailable")
+                fields = {"timingId": timing_id}
+                if operation == "edit":
+                    target = self._checked_time(new_time) if new_time is not None else time
+                    count = self._checked_int(servings if servings is not None else slot.get("num"), 1, 5)
+                    repeat = slot.get("repeat")
+                    if not isinstance(repeat, str) or not re.fullmatch(r"[1-7](?:,[1-7]){0,6}", repeat):
+                        raise HomeAssistantError("Existing recurrence format unknown")
+                    if target != time and any(self._slot_time(row) == target for row in rows):
+                        raise HomeAssistantError("Schedule time already exists")
+                    suffix = "updTiming/v2"
+                    fields["timingSetting"] = f"{target}-{count}-{repeat}"
+                elif operation == "delete":
+                    suffix = "delTiming"
+                else:
+                    if type(enabled) is not bool:
+                        raise HomeAssistantError("Enable value required")
+                    if slot.get("enable") is enabled:
+                        return True
+                    suffix = "timingToggle"
+                    fields["enable"] = str(enabled).lower()
+            await self._write(suffix, fields)
+            for attempt in range(3):
+                if attempt:
+                    await asyncio.sleep(1)
+                after = await self._read_timings()
+                if operation in ("add", "edit"):
+                    matches = [row for row in after if self._slot_time(row) == target and
+                               row.get("num") == count and row.get("repeat") == repeat]
+                    ok = len(matches) == 1
+                    if operation == "edit":
+                        ok = ok and matches[0].get("enable") is slot.get("enable")
+                elif operation == "delete":
+                    ok = not any(row.get("id") == timing_id for row in after)
+                else:
+                    ok = any(row.get("id") == timing_id and row.get("enable") is enabled for row in after)
+                if ok:
+                    await self.update_device_detail()
+                    return True
+            raise HomeAssistantError("Schedule read-back unconfirmed; inspect app before retrying")
+
+    async def set_night_interval(self, enabled, start, end):
+        """Send an explicitly selected interval; do not invent missing times."""
+        if type(enabled) is not bool:
+            raise HomeAssistantError("Enable value required")
+        start, end = self._checked_time(start), self._checked_time(end)
+        if start == end:
+            raise HomeAssistantError("Night interval must have distinct start and end")
+        async with self._control_lock:
+            await self._fresh_detail()
+            await self._write("nightmode", {
+                "switchFlag": str(enabled).lower(), "startTime": start, "endTime": end,
+            })
+            return await self._confirm(lambda: self.night_mode is enabled and (
+                not enabled or (self.detail.get("nightModeStartTime") == start and
+                                self.detail.get("nightModeEndTime") == end)
+            ))
+
+    async def maintenance(self, operation, confirmed):
+        """Deliberate maintenance only; calibration may physically dispense."""
+        if confirmed is not True:
+            raise HomeAssistantError("Explicit maintenance confirmation required")
+        suffix = {"scale_zero": "return2Zero", "serving_calibration": "recalibration"}.get(operation)
+        if suffix is None:
+            raise HomeAssistantError("Unknown maintenance operation")
+        async with self._control_lock:
+            await self._fresh_detail()
+            await self._write(suffix, {})
+            # Start acknowledgement only; no guessed result state machine.
+            return True
 
     def control_selects(self):
         if not self.controls_enabled:

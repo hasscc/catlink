@@ -32,3 +32,81 @@ request_api:
       example: true
       selector:
         boolean:
+
+fresh2_schedule:
+  name: Fresh 2 schedule
+  description: Experimental. Add a daily schedule, edit preserving recurrence, delete or toggle by unique device-local HH:MM time.
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: catlink
+    operation:
+      required: true
+      selector:
+        select:
+          options: [add, edit, delete, toggle]
+    time:
+      required: true
+      example: "08:30"
+      selector:
+        text:
+    new_time:
+      example: "09:30"
+      selector:
+        text:
+    servings:
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+          mode: box
+    enabled:
+      selector:
+        boolean:
+
+fresh2_night_mode:
+  name: Fresh 2 night mode
+  description: Experimental. Set enabled state and explicit device-local start and end.
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: catlink
+    enabled:
+      required: true
+      selector:
+        boolean:
+    start:
+      required: true
+      example: "22:00"
+      selector:
+        text:
+    end:
+      required: true
+      example: "07:00"
+      selector:
+        text:
+
+fresh2_maintenance:
+  name: Fresh 2 maintenance
+  description: Experimental. Zero the empty bowl scale or start serving calibration. Calibration can dispense food. Verify physical prerequisites and app result.
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: catlink
+    operation:
+      required: true
+      selector:
+        select:
+          options: [scale_zero, serving_calibration]
+    confirmed:
+      required: true
+      description: Confirm that the feeder is ready for this physical maintenance operation.
+      selector:
+        boolean:
