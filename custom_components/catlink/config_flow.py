@@ -28,6 +28,7 @@ from .const import (
     API_SERVERS,
     CONF_API_BASE,
     CONF_DEVICE_IDS,
+    CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS,
     CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT,
     CONF_PHONE,
     CONF_PHONE_IAC,
@@ -284,6 +285,10 @@ class CatlinkOptionsFlowHandler(OptionsFlowWithReload):
             weight_options[vol.Optional(
                 CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT, default=current_unit
             )] = vol.In(FEEDER_PRO_WEIGHT_SOURCE_UNITS)
+            weight_options[vol.Optional(
+                CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS,
+                default=self.config_entry.options.get(CONF_FEEDER_PRO_EXPERIMENTAL_CONTROLS, False),
+            )] = bool
 
         return self.async_show_form(
             step_id="init",

@@ -37,11 +37,13 @@
         "data": {
           "device_ids": "Discovered Devices",
           "update_interval": "Refresh interval",
-          "feeder_pro_weight_source_unit": "Feeder Pro bowl API source unit (all Feeder Pro devices in this account)"
+          "feeder_pro_weight_source_unit": "Feeder Pro bowl API source unit (all Feeder Pro devices in this account)",
+          "feeder_pro_experimental_controls": "Experimental Fresh 2 device controls"
         },
         "title": "Manage devices",
         "data_description": {
-          "feeder_pro_weight_source_unit": "Select the unit verified by comparing a known mass with the raw API value. This is not the display unit. Leave Unverified if the source unit is unknown."
+          "feeder_pro_weight_source_unit": "Select the unit verified by comparing a known mass with the raw API value. This is not the display unit. Leave Unverified if the source unit is unknown.",
+          "feeder_pro_experimental_controls": "Enable only for supervised hardware validation. Commands may change feeding or schedules. Disabled by default."
         }
       }
     }

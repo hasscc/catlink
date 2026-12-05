@@ -290,3 +290,64 @@ def test_power_source_only_known_code(feeder_pro):
     assert feeder_pro.state_attrs()["battery_status_code"] == 2
     feeder_pro.detail["feederproPowerModel"] = "UNVERIFIED_CODE"
     assert feeder_pro.power_source is None
+
+
+@pytest.fixture
+def controlled_feeder(feeder_pro):
+    feeder_pro.data["model"] = "Standard_Edition"
+    feeder_pro.account.get_config.side_effect = lambda key, default=None: (
+        True if key == "feeder_pro_experimental_controls" else "oz"
+    )
+    feeder_pro.detail = {"online": True, "currentModel": 0, "keyLockStatus": False,
+                         "allTimingToggle": True, "autoFillNum": 1,
+                         "maxFoodOutNumber": 15, "foodBalanceLimit": "10"}
+    feeder_pro.update_device_detail = AsyncMock(return_value=feeder_pro.detail)
+    feeder_pro.account.request.return_value = {"returnCode": 0, "success": True}
+    return feeder_pro
+
+
+def test_controls_explicit_opt_in(controlled_feeder):
+    assert "feed" in controlled_feeder.hass_button
+    assert controlled_feeder.feeding_mode == "Smart"
+    controlled_feeder.account.get_config.side_effect = None
+    controlled_feeder.account.get_config.return_value = False
+    assert controlled_feeder.hass_button == {}
+    assert controlled_feeder.hass_select == {}
+
+
+async def test_manual_dispense_single_post(controlled_feeder):
+    await controlled_feeder.dispense()
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/v2/foodOut",
+        {"deviceId": "feeder-pro-test", "foodOutNum": "1"},
+        "POST", _retry_auth=False, allow_redirects=False,
+    )
+
+
+async def test_control_error_and_ambiguous_reply_no_replay(controlled_feeder):
+    from homeassistant.exceptions import HomeAssistantError
+    controlled_feeder.account.request.return_value = {}
+    with pytest.raises(HomeAssistantError, match="outcome unknown"):
+        await controlled_feeder.dispense()
+    controlled_feeder.account.request.assert_awaited_once()
+
+
+async def test_smart_setting_preserves_other_fields(controlled_feeder):
+    async def request(*args, **kwargs):
+        controlled_feeder.detail["maxFoodOutNumber"] = 20
+        return {"returnCode": 0, "success": True}
+    controlled_feeder.account.request.side_effect = request
+    await controlled_feeder.set_smart_parameter("maxFood", 20)
+    controlled_feeder.account.request.assert_awaited_once_with(
+        "token/device/feederpro/switchMode/v2",
+        {"deviceId": "feeder-pro-test", "feederproRunMode": "00",
+         "maxFood": "20", "foodOutCount": "1", "foodBalance": "10"},
+        "POST", _retry_auth=False, allow_redirects=False,
+    )
+
+
+async def test_lock_readback_mismatch_is_failure(controlled_feeder):
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError, match="read-back"):
+        await controlled_feeder.set_boolean("child_lock", "keyLock/setting", "lockStatus", True)
+    controlled_feeder.account.request.assert_awaited_once()

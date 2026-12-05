@@ -1,5 +1,6 @@
-"""Read-only support for Feeder Pro devices."""
+"""Feeder Pro monitoring and opt-in experimental controls."""
 
+import asyncio
 from math import isfinite
 import re
 
@@ -8,12 +9,18 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfMass, UnitOfTime
 
 from ..const import CONF_FEEDER_PRO_WEIGHT_SOURCE_UNIT
+from .feeder_pro_controls import FeederProControls
 from .base import Device
 from .mixins.logs import LogsMixin
 
 
-class FeederProDevice(LogsMixin, Device):
+class FeederProDevice(FeederProControls, LogsMixin, Device):
     """Feeder Pro status and recent feeding records."""
+
+    def __init__(self, dat, coordinator, additional_config=None):
+        super().__init__(dat, coordinator, additional_config)
+        self._control_lock = asyncio.Lock()
+        self._dispense_portions = 1
 
     async def async_init(self) -> None:
         """Initialize device details and logs."""
@@ -249,6 +256,9 @@ class FeederProDevice(LogsMixin, Device):
                 "state_attrs": self.weight_attrs,
             },
             "error": {"icon": "mdi:alert-circle"},
+            "feeding_mode": {"name": "Feeding mode", "icon": "mdi:food"},
+            "battery_status": {"name": "Backup battery status", "icon": "mdi:battery"},
+            "reservoir_status": {"name": "Food container status", "icon": "mdi:food-variant"},
             "power_source": {"name": "Power source", "icon": "mdi:power-plug"},
             "desiccant_days_remaining": {
                 "name": "Desiccant days remaining",
@@ -285,5 +295,16 @@ class FeederProDevice(LogsMixin, Device):
 
     @property
     def hass_select(self) -> dict:
-        """Feeder Pro controls are not exposed."""
-        return {}
+        return self.control_selects()
+
+    @property
+    def hass_switch(self) -> dict:
+        return self.control_switches()
+
+    @property
+    def hass_button(self) -> dict:
+        return self.control_buttons()
+
+    @property
+    def hass_number(self) -> dict:
+        return self.control_numbers()

@@ -48,6 +48,12 @@ class CatlinkEntity(CoordinatorEntity):
             sw_version=device.detail.get("firmwareVersion"),
         )
 
+    @property
+    def available(self) -> bool:
+        """Optionally restrict controls to known live device capabilities."""
+        check = self._option.get("available")
+        return super().available and (not callable(check) or bool(check()))
+
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
         await super().async_added_to_hass()
