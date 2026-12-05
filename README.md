@@ -1,14 +1,16 @@
-> **Experimental beta 2.1.1-beta.1 — not a production release.** This fork combines upstream PRs [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected fixes from [#77](https://github.com/hasscc/catlink/pull/77). The combined implementation passed 300 automated tests in [CI](https://github.com/ArrowSK/catlink/actions/runs/47517642490). Live hardware compatibility is not yet confirmed. FEEDER_PRO support is read-only.
+> **ArrowSK development version 2.2.0-beta.1.** This fork combines upstream PRs [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected changes from [#77](https://github.com/hasscc/catlink/pull/77). Email authentication and device discovery have been verified on Fresh 2 Standard firmware V01.39. Extended monitoring is based on audited response fields. Feeder Pro writes remain disabled because the exact command contracts and permissions are not established. This is not a claim of full hardware support.
 
-## Install this beta (after publication)
+## Install / update this fork
 
-1. Back up Home Assistant. If the upstream CatLink package is already installed, do not install both packages simultaneously; they use the same integration domain. Preserve existing config entries and entity registry.
-2. In HACS, add `https://github.com/ArrowSK/catlink` as a custom Integration repository. Enable pre-releases and select `v2.1.1-beta.1` explicitly. Do not select the unchanged main branch or use the upstream installation commands below.
-3. Restart Home Assistant and add CatLink under Settings → Devices & services. Enter the CATLINK email address or international phone number and password in Home Assistant only. Prefer a separate account with shared device access because app sessions may be invalidated.
-4. Check device discovery and compare read-only feeder readings with the CATLINK app. Keep the native feeding schedule active. Do not rely on this beta for feeding control.
-5. Report only redacted device model/type, symptoms and errors. Never share credentials, tokens, device IDs or raw API responses.
+1. Back up Home Assistant. The upstream and fork packages share the `catlink` domain; do not install both simultaneously. Preserve existing config entries and entity registry.
+2. In HACS, use `https://github.com/ArrowSK/catlink` as a custom Integration repository. The development version is on `main`; use a published matching version when available, or select the main development branch explicitly if HACS offers it. Do not select the older tagged release expecting the new features.
+3. Restart Home Assistant after updating. Existing accounts do not require reconfiguration. For new accounts, enter an email address or full international phone number and password only in Home Assistant. Prefer a separate account with shared device access because app sessions may be invalidated.
+4. For FEEDER_PRO devices, open Settings → Devices & services → CatLink → Configure. Set **Feeder Pro bowl API source unit** to grams or ounces based on an app/HA comparison. The raw reading is retained in the weight entity attributes. The source setting applies to all FEEDER_PRO devices under that account; leave Unverified if the source unit is unknown. The native sensor is normalized to grams and HA controls display units separately. Earlier incorrectly labelled statistics are not rewritten.
+5. Native device feeding schedules are unchanged. Feeder Pro monitoring includes desiccant countdown, lock and night-mode flags, schedule settings, reported power source, feeding settings and diagnostic codes. Unverified fields or codes are not fabricated as measurements. Feeding-mode changes, manual dispensing, schedule edits and other writes are not supported for FEEDER_PRO in this version.
 
-To roll back, reinstall the original HACS package and restart. Restore the backup if configuration migration is required. Do not remove an existing config entry solely to change package versions.
+Report only redacted device model/type, symptoms and errors via this fork's issue tracker. Never share credentials, tokens, device IDs or raw API responses. Roll back by reinstalling the previous known-working version and restarting; do not delete the config entry to change package versions.
+
+See [hardware acceptance criteria](docs/fresh2-release-acceptance.md) for the remaining work.
 
 <div align="center">
   <h2>CATLINK v2 Integration for Home Assistant</h2>

@@ -17,3 +17,9 @@ Target: CL-FD-01 / Standard_Edition, FEEDER_PRO, firmware V01.39. Do not treat s
 The app confirms functionality, not cloud request/response field shapes or write permissions. Read the actual device detail, account unit preference, consumables, schedule and feeding-history responses with redacted, allowlisted diagnostics. Compare simultaneous measurements. Resolve account vs device time zone. A raw weight of 0.56 and later app value of 16 g are consistent with ounces but are not simultaneous. Do not silently multiply unlabelled readings. Do not infer battery percentage or reservoir mass from categorical states.
 
 Reference: https://github.com/myluzh/catlink-client-py/blob/main/docs/api.md and upstream PR #77. Inspect documented endpoint methods, enum values, units and response structures; no guessing.
+
+## Current implementation boundary
+
+The authenticated audits established response fields for Fresh 2 Standard V01.39. The account-level source-unit option normalizes a confirmed gram/ounce reading; the default is unverified rather than silently mislabeling a measurement. An app reading of 17 g and rounded HA reading of 1 g, plus an earlier raw value of 0.56, support the ounce interpretation on the audited installation, but do not establish the units of every account or device. Select ounces for that installation. Do not rewrite prior statistics automatically.
+
+Extended read-only monitoring and unit corrections passed regression validation on the development branch. The app command contracts, mode enums, permissions, historical-row schema, and remaining firmware-specific behaviors are not verified. Do not advertise complete device control or enable speculative writes. The main branch may contain development code without a published stable release.
