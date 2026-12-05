@@ -1,3 +1,5 @@
+> **Development beta — not a production release.** This branch combines upstream PRs [#74](https://github.com/hasscc/catlink/pull/74), [#75](https://github.com/hasscc/catlink/pull/75), [#76](https://github.com/hasscc/catlink/pull/76) and selected fixes from [#77](https://github.com/hasscc/catlink/pull/77). Installation is pending combined regression tests and HACS packaging review. Feeder Pro support is read-only; exact Fresh 2 Luxury compatibility requires live validation. Never include account credentials or raw API responses in issue reports.
+
 <div align="center">
   <h2>CATLINK v2 Integration for Home Assistant</h2>
 </div>
