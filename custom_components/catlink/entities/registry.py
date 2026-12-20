@@ -2,6 +2,7 @@
 
 from .binary import CatlinkBinarySensorEntity
 from .button import CatlinkButtonEntity
+from .light import CatlinkLightEntity
 from .number import CatlinkNumberEntity
 from .select import CatlinkSelectEntity
 from .sensor import CatlinkSensorEntity
@@ -14,4 +15,5 @@ DOMAIN_ENTITY_CLASSES: dict[str, type] = {
     "select": CatlinkSelectEntity,
     "button": CatlinkButtonEntity,
     "number": CatlinkNumberEntity,
+    "light": CatlinkLightEntity,
 }

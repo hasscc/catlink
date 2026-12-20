@@ -1,6 +1,6 @@
 """Tests for CatLink integration setup."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.catlink import async_setup
 from custom_components.catlink.const import (
@@ -51,6 +51,7 @@ def mock_coordinator():
         instance = mock.return_value
         instance.name = f"{DOMAIN}-86-13812345678-devices"
         instance.async_refresh = AsyncMock()
+        instance.last_update_success = True
         instance.data = {}
         yield mock
 
@@ -119,8 +120,16 @@ async def test_async_unload_entry(
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 
+    owned_device = MagicMock(coordinator=mock_coordinator.return_value)
+    unrelated_device = MagicMock(coordinator=object())
+    hass.data[DOMAIN][CONF_DEVICES].update(
+        {"owned": owned_device, "unrelated": unrelated_device}
+    )
     result = await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
+    assert "owned" not in hass.data[DOMAIN][CONF_DEVICES]
+    assert hass.data[DOMAIN][CONF_DEVICES]["unrelated"] is unrelated_device
+    mock_account.return_value.close.assert_called_once_with()
 
     assert result is True
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED
