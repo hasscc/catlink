@@ -310,6 +310,10 @@ class FeederProDevice(FeederProPreferences, FeederProControls, LogsMixin, Device
         return {**self.control_selects(), **self.preference_selects()}
 
     @property
+    def hass_light(self) -> dict:
+        return self.preference_lights()
+
+    @property
     def hass_switch(self) -> dict:
         return {**self.control_switches(), **self.notice_switches()}
 

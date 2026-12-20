@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.catlink import binary_sensor, button, select, sensor, switch
+from custom_components.catlink import binary_sensor, button, light, select, sensor, switch
 from custom_components.catlink.const import (
     CONF_ACCOUNTS,
     CONF_DEVICE_IDS,
@@ -91,7 +91,7 @@ async def test_platforms_loaded(init_integration: MockConfigEntry) -> None:
     """Test all supported platforms are loaded."""
     assert init_integration.state is ConfigEntryState.LOADED
     for domain in SUPPORTED_DOMAINS:
-        assert domain in ["sensor", "binary_sensor", "switch", "select", "button", "number"]
+        assert domain in ["sensor", "binary_sensor", "switch", "select", "button", "number", "light"]
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -167,6 +167,7 @@ async def test_all_platforms_have_setup_entry(
         ("binary_sensor", binary_sensor),
         ("select", select),
         ("button", button),
+        ("light", light),
     ]:
         assert hasattr(module, "async_setup_entry")
         assert callable(module.async_setup_entry)

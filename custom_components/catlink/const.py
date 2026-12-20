@@ -72,6 +72,7 @@ SUPPORTED_DOMAINS = [
     "select",
     "button",
     "number",
+    "light",
 ]
 
 ACCOUNT_SCHEMA = vol.Schema(

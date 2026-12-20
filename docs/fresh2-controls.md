@@ -12,3 +12,7 @@ The main feeding controls were reported working by the device owner on firmware 
 The independent client and user-supplied static API contract analysis supplied request shapes. The analyzed app was obtained from a third-party mirror with official build equivalence unverified. No decompiled code is copied. UI bounds are conservative input checks, not guarantees of server acceptance. Writes are never automatically replayed. Keep native schedules and supervise commands until verified. Software rollback does not undo physical actions or settings.
 
 Remaining limitations: full calibration result workflow, verified daily intake and duration, historical timeline, actual indicator on enum, notification write/delivery validation and cross-model/cross-region compatibility.
+
+## Native indicator light
+
+The opt-in indicator is also available as an HA light with on/off only. The existing select remains for compatibility; both use the same validated request path and device read-back. No brightness or color control is asserted. Unknown on codes remain unknown until observed; no automatic device changes occur at setup.

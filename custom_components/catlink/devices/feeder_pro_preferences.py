@@ -72,6 +72,20 @@ class FeederProPreferences:
             "available": lambda: self.controls_available,
         }}
 
+    def preference_lights(self):
+        """Expose the existing indicator command as an on/off light."""
+        if not self.controls_enabled:
+            return {}
+        return {"indicator_light": {
+            "name": "Indicator light",
+            "icon": "mdi:led-on",
+            "state_value": lambda: self.indicator_light,
+            "state_attrs": lambda: {"reported_status": self.indicator_status_raw},
+            "async_turn_on": partial(self.set_indicator, "On"),
+            "async_turn_off": partial(self.set_indicator, "Off"),
+            "available": lambda: self.controls_available,
+        }}
+
     @property
     def reported_food_intake(self):
         """Return the reported value, not an asserted mass or daily total."""

@@ -506,3 +506,48 @@ def test_food_intake_is_not_daily_mass(controlled_feeder):
     assert "unit" not in controlled_feeder.hass_sensor["reported_food_intake"]
     assert controlled_feeder.reported_food_intake_attrs()["period_verified"] is False
     assert controlled_feeder.last_event_type == "FOOD_OUT"
+
+
+
+def test_indicator_light_entity_opt_in(controlled_feeder):
+    from homeassistant.components.light import ColorMode
+    from custom_components.catlink.entities.light import CatlinkLightEntity
+
+    light = CatlinkLightEntity("indicator_light", controlled_feeder,
+                               controlled_feeder.hass_light["indicator_light"])
+    assert light.entity_id.startswith("light.feeder_pro_")
+    assert light.supported_color_modes == {ColorMode.ONOFF}
+    assert light.is_on is None
+    assert light.state is None
+    controlled_feeder.detail["indicatorLightStatus"] = "CLOSE"
+    assert light.is_on is False
+    assert light.state == "off"
+    assert controlled_feeder.hass_select["indicator_light"]
+    controlled_feeder.account.get_config.side_effect = None
+    controlled_feeder.account.get_config.return_value = False
+    assert controlled_feeder.hass_light == {}
+
+
+async def test_indicator_light_entity_commands(controlled_feeder):
+    from custom_components.catlink.entities.light import CatlinkLightEntity
+
+    controlled_feeder.detail["indicatorLightStatus"] = "CLOSE"
+
+    async def request(*args, **kwargs):
+        controlled_feeder.detail["indicatorLightStatus"] = (
+            "SYNTHETIC_ON_CODE" if args[1]["status"] == "00" else "CLOSE"
+        )
+        return {"returnCode": 0}
+
+    controlled_feeder.account.request.side_effect = request
+    light = CatlinkLightEntity("indicator_light", controlled_feeder,
+                               controlled_feeder.hass_light["indicator_light"])
+    await light.async_turn_on()
+    assert light.is_on is True
+    assert light.state == "on"
+    await light.async_turn_off()
+    assert light.is_on is False
+    assert light.state == "off"
+    calls = controlled_feeder.account.request.await_args_list
+    assert [call.args[1]["status"] for call in calls] == ["00", "02"]
+    assert all(call.kwargs["_retry_auth"] is False for call in calls)
