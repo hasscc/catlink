@@ -14,10 +14,10 @@ if TYPE_CHECKING:
 
 
 GENDER_LABELS: dict[int, str] = {
-    1: "Male",
-    2: "Female",
-    3: "Neutered male",
-    4: "Neutered female",
+    0: "Male",
+    1: "Female",
+    2: "Neutered male",
+    3: "Neutered female",
 }
 
 
