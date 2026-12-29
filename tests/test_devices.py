@@ -119,6 +119,27 @@ def sample_cat_data():
     }
 
 
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        (0, "Male"),
+        (1, "Female"),
+        (2, "Neutered male"),
+        (3, "Neutered female"),
+        ("0", "Male"),
+        ("3", "Neutered female"),
+        (4, None),
+        (None, None),
+    ],
+)
+def test_cat_gender_label(mock_coordinator, sample_cat_data, code, expected) -> None:
+    """Map zero-based gender codes consistently for the sensor and attributes."""
+    sample_cat_data["gender"] = code
+    device = CatDevice(sample_cat_data, mock_coordinator)
+    assert device.gender_label == expected
+    assert device.cat_attrs()["gender"] == expected
+
+
 class TestDevice:
     """Tests for base Device class."""
 
